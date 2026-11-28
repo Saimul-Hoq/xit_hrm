@@ -9,6 +9,7 @@ body {
  *   .center-screen.in-app   app layout (navbar + py-4 ≈ 7rem)
  *   .center-card            420px: login, password, credentials, error pages
  *   .center-card.wide       800px: forms and detail pages
+ *   .center-card.xwide     1000px: the attendance dashboard
  * A card taller than the screen simply grows; nothing is cut off.
  */
 .center-screen {
@@ -33,6 +34,10 @@ body {
     max-width: 800px;
 }
 
+.center-card.xwide {
+    max-width: 1000px;
+}
+
 /* ------------------------------------------------------------------ profile photo
  * Round, fixed size, cropped (not stretched) whatever the original proportions.
  */
@@ -44,6 +49,23 @@ body {
     border-radius: 50%;
     border: 1px solid var(--bs-border-color);
     background-color: var(--bs-light);
+}
+
+/* ------------------------------------------------------------------ attendance
+ * Worked time colour (rule: WorkTimeCalculator::shiftMet, whole minutes).
+ * The server sets the first class; dashboard.js swaps it live.
+ */
+.worktime-met {
+    color: var(--bs-success);
+}
+
+.worktime-short {
+    color: var(--bs-danger);
+}
+
+/* Running "05:30:12" clocks: equal-width digits, so they do not jitter while ticking. */
+.attendance-clock {
+    font-variant-numeric: tabular-nums;
 }
 
 /* ------------------------------------------------------------------ password eye toggle */

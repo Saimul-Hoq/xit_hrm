@@ -12,7 +12,7 @@ use App\Entities\AttendanceRecord;
  * All SQL for `attendance_records`. Prepared statements only.
  * Times are passed in as "Y-m-d H:i:s" strings from Clock (never SQL NOW()).
  *
- * Step 25: what the employee dashboard needs. Steps 27–29 add the admin's lists and edits.
+ * Steps 25–26: what the employee dashboard needs. Steps 27–29 add the admin's lists and edits.
  */
 final class AttendanceRepository
 {
@@ -45,6 +45,26 @@ final class AttendanceRepository
         $row = $this->database->fetchOne(
             'SELECT ' . self::COLUMNS . ' FROM attendance_records WHERE employee_id = ? AND attendance_date = ?',
             [$employeeId, $date]
+        );
+
+        return $row === null ? null : AttendanceRecord::fromArray($row, $this->clock);
+    }
+
+    /**
+     * The employee's most recent day that was started but not ended (any date: a day may run past
+     * midnight, and nothing is closed automatically).
+     *
+     * $forUpdate = true adds a row lock (SELECT … FOR UPDATE). Inside Database::transaction() it makes
+     * a second simultaneous request for the same employee WAIT until the first one has committed.
+     */
+    public function findLatestUnfinished(int $employeeId, bool $forUpdate = false): ?AttendanceRecord
+    {
+        $row = $this->database->fetchOne(
+            'SELECT ' . self::COLUMNS . ' FROM attendance_records
+              WHERE employee_id = ? AND left_at IS NULL
+              ORDER BY attendance_date DESC, id DESC
+              LIMIT 1' . ($forUpdate ? ' FOR UPDATE' : ''),
+            [$employeeId]
         );
 
         return $row === null ? null : AttendanceRecord::fromArray($row, $this->clock);

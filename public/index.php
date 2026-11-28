@@ -16,6 +16,7 @@ use App\Controllers\Admin\AdminAccountController;
 use App\Controllers\Admin\AdminAuthController;
 use App\Controllers\Admin\AdminDashboardController;
 use App\Controllers\Admin\AdminEmployeeController;
+use App\Controllers\Employee\AttendanceController;
 use App\Controllers\Employee\EmployeeDashboardController;
 use App\Controllers\Employee\PasswordController;
 use App\Controllers\Employee\PhotoController;
@@ -37,13 +38,17 @@ use App\Middleware\EmployeeMiddleware;
 use App\Middleware\GuestMiddleware;
 use App\Middleware\ProfileCompleteMiddleware;
 use App\Repositories\AdminRepository;
+use App\Repositories\AttendanceRepository;
+use App\Repositories\BreakRepository;
 use App\Repositories\DepartmentRepository;
 use App\Repositories\EmployeeRepository;
 use App\Services\AdminAccountService;
+use App\Services\AttendanceService;
 use App\Services\AuthService;
 use App\Services\EmployeeService;
 use App\Services\FileUploadService;
 use App\Services\ProfileService;
+use App\Services\WorkTimeCalculator;
 use App\Validators\EmployeeCreateValidator;
 use App\Validators\LoginValidator;
 use App\Validators\PasswordChangeValidator;
@@ -97,6 +102,8 @@ $factories = [
     AdminRepository::class      => static fn (Closure $resolve): object => new AdminRepository($database, $clock),
     EmployeeRepository::class   => static fn (Closure $resolve): object => new EmployeeRepository($database, $clock),
     DepartmentRepository::class => static fn (Closure $resolve): object => new DepartmentRepository($database),
+    AttendanceRepository::class => static fn (Closure $resolve): object => new AttendanceRepository($database, $clock),
+    BreakRepository::class      => static fn (Closure $resolve): object => new BreakRepository($database, $clock),
 
     // Services
     AuthService::class => static fn (Closure $resolve): object => new AuthService(
@@ -123,6 +130,14 @@ $factories = [
         $resolve(DepartmentRepository::class),
         $resolve(FileUploadService::class),
         $resolve(AuthService::class),
+        $clock,
+    ),
+    WorkTimeCalculator::class => static fn (Closure $resolve): object => new WorkTimeCalculator(),
+    AttendanceService::class  => static fn (Closure $resolve): object => new AttendanceService(
+        $resolve(AttendanceRepository::class),
+        $resolve(BreakRepository::class),
+        $resolve(WorkTimeCalculator::class),
+        $database,
         $clock,
     ),
 
@@ -189,7 +204,16 @@ $factories = [
     // Controllers: employee
     EmployeeDashboardController::class => static fn (Closure $resolve): object => new EmployeeDashboardController(
         $resolve(AuthService::class),
+        $resolve(AttendanceService::class),
         $view,
+        $config->get('app.timezone'),
+    ),
+    AttendanceController::class => static fn (Closure $resolve): object => new AttendanceController(
+        $resolve(AuthService::class),
+        $resolve(AttendanceService::class),
+        $csrf,
+        $session,
+        $url,
     ),
     ProfileController::class => static fn (Closure $resolve): object => new ProfileController(
         $resolve(AuthService::class),
