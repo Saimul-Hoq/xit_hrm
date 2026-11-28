@@ -123,6 +123,7 @@ $factories = [
     ),
     AdminDashboardController::class => static fn (Closure $resolve): object => new AdminDashboardController(
         $resolve(AuthService::class),
+        $resolve(EmployeeService::class),
         $view,
     ),
     AdminAccountController::class => static fn (Closure $resolve): object => new AdminAccountController(

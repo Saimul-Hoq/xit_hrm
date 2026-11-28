@@ -5,20 +5,26 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Core\Database;
+use App\Core\Paginator;
 use App\Entities\Department;
+use App\Entities\Employee;
 use App\Enums\EmployeeStatus;
 use App\Exceptions\DatabaseException;
 use App\Exceptions\ValidationException;
+use App\Filters\EmployeeFilter;
 use App\Repositories\DepartmentRepository;
 use App\Repositories\EmployeeRepository;
 
 /**
  * Business rules for managing employees (admin side).
- * Step 18: creating. Steps 19–20 add listing, viewing, editing, status change and soft delete.
+ * Step 18: creating. Step 19: listing. Step 20 adds viewing, editing, status change and soft delete.
  */
 final class EmployeeService
 {
     public const EMPLOYEE_ID_PREFIX = 'XIT-';
+
+    /** Rows per page on the admin employee list. */
+    public const PER_PAGE = 15;
 
     public function __construct(
         private readonly EmployeeRepository $employees,
@@ -33,6 +39,33 @@ final class EmployeeService
     public function allDepartments(): array
     {
         return $this->departments->findAll();
+    }
+
+    /**
+     * One page of the admin list: 3 queries in total (count, page, departments of that page).
+     *
+     * @return array{
+     *     employees: list<Employee>,
+     *     departments: array<int, list<Department>>,
+     *     paginator: Paginator
+     * } departments is keyed by the internal employee id
+     */
+    public function listEmployees(EmployeeFilter $filter): array
+    {
+        $total     = $this->employees->countMatching($filter);
+        $paginator = new Paginator($total, self::PER_PAGE, $filter->page());
+
+        $employees = $total === 0
+            ? []
+            : $this->employees->findMatching($filter, $paginator->limit(), $paginator->offset());
+
+        $ids = array_map(static fn (Employee $employee): int => $employee->getId(), $employees);
+
+        return [
+            'employees'   => $employees,
+            'departments' => $this->departments->findForEmployees($ids),
+            'paginator'   => $paginator,
+        ];
     }
 
     /**

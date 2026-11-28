@@ -50,6 +50,39 @@ final class DepartmentRepository
     }
 
     /**
+     * The departments of MANY employees in ONE query (avoids one query per list row).
+     * Every requested id is a key in the result, with [] when it has no departments.
+     *
+     * @param list<int> $employeeIds Internal employees.id values
+     * @return array<int, list<Department>>
+     */
+    public function findForEmployees(array $employeeIds): array
+    {
+        if ($employeeIds === []) {
+            return [];
+        }
+
+        $placeholders = implode(', ', array_fill(0, count($employeeIds), '?'));
+
+        $rows = $this->database->fetchAll(
+            "SELECT ed.employee_id, d.id, d.name
+               FROM employee_departments ed
+               JOIN departments d ON d.id = ed.department_id
+              WHERE ed.employee_id IN ({$placeholders})
+              ORDER BY ed.employee_id, d.id",
+            $employeeIds
+        );
+
+        $byEmployee = array_fill_keys($employeeIds, []);
+
+        foreach ($rows as $row) {
+            $byEmployee[(int) $row['employee_id']][] = Department::fromArray($row);
+        }
+
+        return $byEmployee;
+    }
+
+    /**
      * Which of these ids really exist? Placeholders are generated from the COUNT only;
      * the values are still bound, so this dynamic SQL stays injection-proof.
      *
