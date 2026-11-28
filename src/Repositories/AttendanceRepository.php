@@ -1,0 +1,86 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Repositories;
+
+use App\Core\Clock;
+use App\Core\Database;
+use App\Entities\AttendanceRecord;
+
+/**
+ * All SQL for `attendance_records`. Prepared statements only.
+ * Times are passed in as "Y-m-d H:i:s" strings from Clock (never SQL NOW()).
+ *
+ * Step 25: what the employee dashboard needs. Steps 27–29 add the admin's lists and edits.
+ */
+final class AttendanceRepository
+{
+    private const COLUMNS = 'id, employee_id, attendance_date, joined_at, left_at, created_at, updated_at';
+
+    public function __construct(
+        private readonly Database $database,
+        private readonly Clock $clock,
+    ) {
+    }
+
+    public function findById(int $id): ?AttendanceRecord
+    {
+        $row = $this->database->fetchOne(
+            'SELECT ' . self::COLUMNS . ' FROM attendance_records WHERE id = ?',
+            [$id]
+        );
+
+        return $row === null ? null : AttendanceRecord::fromArray($row, $this->clock);
+    }
+
+    /**
+     * The record of one employee on one day (at most one: UNIQUE(employee_id, attendance_date)).
+     *
+     * @param int    $employeeId Internal employees.id
+     * @param string $date       YYYY-MM-DD
+     */
+    public function findForEmployeeOnDate(int $employeeId, string $date): ?AttendanceRecord
+    {
+        $row = $this->database->fetchOne(
+            'SELECT ' . self::COLUMNS . ' FROM attendance_records WHERE employee_id = ? AND attendance_date = ?',
+            [$employeeId, $date]
+        );
+
+        return $row === null ? null : AttendanceRecord::fromArray($row, $this->clock);
+    }
+
+    /**
+     * "Start Work". A second record for the same employee and day fails with a duplicate-key
+     * DatabaseException (the UNIQUE constraint) - the caller turns that into a friendly message.
+     * Returns the new id.
+     *
+     * @param string $date     YYYY-MM-DD
+     * @param string $joinedAt Y-m-d H:i:s
+     */
+    public function insert(int $employeeId, string $date, string $joinedAt): int
+    {
+        $now = $this->clock->nowForDb();
+
+        $this->database->execute(
+            'INSERT INTO attendance_records (employee_id, attendance_date, joined_at, left_at, created_at, updated_at)
+             VALUES (?, ?, ?, NULL, ?, ?)',
+            [$employeeId, $date, $joinedAt, $now, $now]
+        );
+
+        return $this->database->lastInsertId();
+    }
+
+    /**
+     * "End Work". Only succeeds once (left_at IS NULL): returns 1 when finished now, 0 if it already was.
+     *
+     * @param string $leftAt Y-m-d H:i:s
+     */
+    public function finish(int $id, string $leftAt): int
+    {
+        return $this->database->execute(
+            'UPDATE attendance_records SET left_at = ?, updated_at = ? WHERE id = ? AND left_at IS NULL',
+            [$leftAt, $this->clock->nowForDb(), $id]
+        );
+    }
+}
