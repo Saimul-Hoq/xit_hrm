@@ -40,6 +40,38 @@ final class BreakRepository
     }
 
     /**
+     * The breaks of MANY attendance days in ONE query, grouped by attendance id.
+     * Every requested id is a key in the result, with [] when it has no breaks.
+     *
+     * @param list<int> $attendanceIds
+     * @return array<int, list<BreakSession>>
+     */
+    public function findForAttendances(array $attendanceIds): array
+    {
+        if ($attendanceIds === []) {
+            return [];
+        }
+
+        $placeholders = implode(', ', array_fill(0, count($attendanceIds), '?'));
+
+        $rows = $this->database->fetchAll(
+            'SELECT ' . self::COLUMNS . " FROM break_sessions
+              WHERE attendance_id IN ({$placeholders})
+              ORDER BY attendance_id, started_at, id",
+            $attendanceIds
+        );
+
+        $byAttendance = array_fill_keys($attendanceIds, []);
+
+        foreach ($rows as $row) {
+            $break = BreakSession::fromArray($row, $this->clock);
+            $byAttendance[$break->getAttendanceId()][] = $break;
+        }
+
+        return $byAttendance;
+    }
+
+    /**
      * The running break of that day, if any ("On break" state).
      */
     public function findOpen(int $attendanceId): ?BreakSession

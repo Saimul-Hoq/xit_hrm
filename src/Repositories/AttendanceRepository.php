@@ -12,7 +12,7 @@ use App\Entities\AttendanceRecord;
  * All SQL for `attendance_records`. Prepared statements only.
  * Times are passed in as "Y-m-d H:i:s" strings from Clock (never SQL NOW()).
  *
- * Steps 25–26: what the employee dashboard needs. Steps 27–29 add the admin's lists and edits.
+ * Steps 25–27: employee dashboard + admin daily list. Steps 28–29 add history and edits.
  */
 final class AttendanceRepository
 {
@@ -48,6 +48,29 @@ final class AttendanceRepository
         );
 
         return $row === null ? null : AttendanceRecord::fromArray($row, $this->clock);
+    }
+
+    /**
+     * Every record of one date, keyed by internal employee id (admin daily list).
+     *
+     * @param string $date YYYY-MM-DD
+     * @return array<int, AttendanceRecord>
+     */
+    public function findForDate(string $date): array
+    {
+        $rows = $this->database->fetchAll(
+            'SELECT ' . self::COLUMNS . ' FROM attendance_records WHERE attendance_date = ?',
+            [$date]
+        );
+
+        $byEmployee = [];
+
+        foreach ($rows as $row) {
+            $record = AttendanceRecord::fromArray($row, $this->clock);
+            $byEmployee[$record->getEmployeeId()] = $record;
+        }
+
+        return $byEmployee;
     }
 
     /**

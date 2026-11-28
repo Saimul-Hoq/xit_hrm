@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * Admin navigation bar. More links are added as their pages are built (Attendance: Step 27).
+ * Admin navigation bar.
  *
  * Logout is a POST form with a CSRF token: a GET link could be triggered by
  * prefetching or by another site.
@@ -28,6 +28,9 @@ declare(strict_types=1);
                 </li>
                 <li class="nav-item">
                     <a class="nav-link" href="<?= $view->url('/admin/employees/create') ?>">Add employee</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="<?= $view->url('/admin/attendance') ?>">Attendance</a>
                 </li>
             </ul>
 

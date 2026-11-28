@@ -114,6 +114,34 @@ final class EmployeeRepository
     }
 
     /**
+     * The admin's daily attendance list: everyone who belongs on that day, sorted by name.
+     *   - active, not deleted, joined on or before $date   (shown even without a record = absent)
+     *   - OR anyone (also inactive/deleted) who HAS a record on $date
+     * Optional search on name / employee ID / official email.
+     *
+     * @param string $date YYYY-MM-DD
+     * @return list<Employee>
+     */
+    public function findForAttendanceDay(string $date, string $search): array
+    {
+        $sql = 'SELECT ' . self::COLUMNS . ' FROM employees e
+                 WHERE ((e.status = ? AND e.deleted_at IS NULL AND e.joining_date <= ?)
+                        OR EXISTS (SELECT 1 FROM attendance_records a
+                                    WHERE a.employee_id = e.id AND a.attendance_date = ?))';
+        $params = [EmployeeStatus::Active->value, $date, $date];
+
+        if ($search !== '') {
+            $like     = '%' . addcslashes($search, '\\%_') . '%';
+            $sql     .= ' AND (e.name LIKE ? OR e.employee_id LIKE ? OR e.xit_email LIKE ?)';
+            array_push($params, $like, $like, $like);
+        }
+
+        $rows = $this->database->fetchAll($sql . ' ORDER BY e.name, e.id', $params);
+
+        return array_map(fn (array $row): Employee => Employee::fromArray($row, $this->clock), $rows);
+    }
+
+    /**
      * How many employees match the filter (for pagination).
      */
     public function countMatching(EmployeeFilter $filter): int

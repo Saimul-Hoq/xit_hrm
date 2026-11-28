@@ -13,6 +13,7 @@ declare(strict_types=1);
  */
 
 use App\Controllers\Admin\AdminAccountController;
+use App\Controllers\Admin\AdminAttendanceController;
 use App\Controllers\Admin\AdminAuthController;
 use App\Controllers\Admin\AdminDashboardController;
 use App\Controllers\Admin\AdminEmployeeController;
@@ -136,6 +137,7 @@ $factories = [
     AttendanceService::class  => static fn (Closure $resolve): object => new AttendanceService(
         $resolve(AttendanceRepository::class),
         $resolve(BreakRepository::class),
+        $resolve(EmployeeRepository::class),
         $resolve(WorkTimeCalculator::class),
         $database,
         $clock,
@@ -198,6 +200,12 @@ $factories = [
         $csrf,
         $session,
         $url,
+        $clock,
+    ),
+    AdminAttendanceController::class => static fn (Closure $resolve): object => new AdminAttendanceController(
+        $resolve(AuthService::class),
+        $resolve(AttendanceService::class),
+        $view,
         $clock,
     ),
 

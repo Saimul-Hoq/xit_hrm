@@ -11,20 +11,22 @@ use App\Entities\BreakSession;
 use App\Entities\Employee;
 use App\Exceptions\BusinessRuleException;
 use App\Exceptions\DatabaseException;
+use App\Filters\AttendanceFilter;
 use App\Repositories\AttendanceRepository;
 use App\Repositories\BreakRepository;
+use App\Repositories\EmployeeRepository;
 use DateTimeImmutable;
 
 /**
- * The employee's own attendance: the dashboard state and the four actions.
+ * Attendance: the employee's dashboard and four actions, and the admin's daily overview.
  *
- * States are DERIVED from the current record (never stored):
- *   not_started  no current record
+ * States are DERIVED from a record (never stored):
+ *   not_started  no record
  *   working      record not finished, no open break
  *   on_break     record not finished, one open break
  *   finished     record has left_at   (End Work is final)
  *
- * "Current record" = the latest UNFINISHED record (any date), otherwise today's record.
+ * Employee "current record" = the latest UNFINISHED record (any date), otherwise today's record.
  * Break / Resume / End run in a transaction behind a row lock, so double clicks and
  * two tabs cannot create two open breaks or end a day twice.
  */
@@ -38,11 +40,14 @@ final class AttendanceService
     public function __construct(
         private readonly AttendanceRepository $records,
         private readonly BreakRepository $breaks,
+        private readonly EmployeeRepository $employees,
         private readonly WorkTimeCalculator $calculator,
         private readonly Database $database,
         private readonly Clock $clock,
     ) {
     }
+
+    // ------------------------------------------------------------------ employee dashboard
 
     /**
      * Everything the dashboard shows, calculated at ONE moment ($now).
@@ -167,6 +172,60 @@ final class AttendanceService
 
             return $now;
         });
+    }
+
+    // ------------------------------------------------------------------ admin daily list
+
+    /**
+     * One day for the whole company, in 3 queries (employees, records, breaks), every row
+     * calculated by the same WorkTimeCalculator as the employee dashboard.
+     *
+     * @return array{
+     *     rows: list<array{employee: Employee, record: AttendanceRecord|null, state: string, summary: array<string, mixed>|null}>,
+     *     counts: array{working: int, on_break: int, finished: int, not_started: int},
+     *     isToday: bool,
+     *     now: DateTimeImmutable
+     * }
+     */
+    public function dailyOverview(AttendanceFilter $filter): array
+    {
+        $now       = $this->clock->now();
+        $employees = $this->employees->findForAttendanceDay($filter->date(), $filter->search());
+        $records   = $this->records->findForDate($filter->date());
+
+        $recordIds = array_values(array_map(static fn (AttendanceRecord $r): int => $r->getId(), $records));
+        $breaks    = $this->breaks->findForAttendances($recordIds);
+
+        $rows   = [];
+        $counts = [self::STATE_WORKING => 0, self::STATE_ON_BREAK => 0, self::STATE_FINISHED => 0, self::STATE_NOT_STARTED => 0];
+
+        foreach ($employees as $employee) {
+            $record = $records[$employee->getId()] ?? null;
+
+            if ($record === null) {
+                $rows[] = ['employee' => $employee, 'record' => null, 'state' => self::STATE_NOT_STARTED, 'summary' => null];
+                $counts[self::STATE_NOT_STARTED]++;
+                continue;
+            }
+
+            $recordBreaks = $breaks[$record->getId()] ?? [];
+            $state        = $this->stateOf($record, $recordBreaks);
+
+            $rows[] = [
+                'employee' => $employee,
+                'record'   => $record,
+                'state'    => $state,
+                'summary'  => $this->calculator->summarize($record, $recordBreaks, $employee->getShiftDurationMinutes(), $now),
+            ];
+            $counts[$state]++;
+        }
+
+        return [
+            'rows'    => $rows,
+            'counts'  => $counts,
+            'isToday' => $filter->date() === $now->format(Clock::DB_DATE),
+            'now'     => $now,
+        ];
     }
 
     // ------------------------------------------------------------------ helpers

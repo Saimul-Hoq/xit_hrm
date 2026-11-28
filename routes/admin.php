@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Controllers\Admin\AdminAccountController;
+use App\Controllers\Admin\AdminAttendanceController;
 use App\Controllers\Admin\AdminAuthController;
 use App\Controllers\Admin\AdminDashboardController;
 use App\Controllers\Admin\AdminEmployeeController;
@@ -32,5 +33,7 @@ return static function (Router $router): void {
         $router->post('/admin/employees/status', AdminEmployeeController::class, 'changeStatus');
         $router->post('/admin/employees/delete', AdminEmployeeController::class, 'destroy');
         $router->get('/admin/employees/photo', PhotoController::class, 'forAdmin');
+
+        $router->get('/admin/attendance', AdminAttendanceController::class, 'index');
     });
 };
