@@ -84,6 +84,16 @@ final class EmployeeRepository
     }
 
     /**
+     * Only the hash (first-login "different from temporary" check, later the password change).
+     */
+    public function findPasswordHash(int $id): ?string
+    {
+        $row = $this->database->fetchOne('SELECT password FROM employees WHERE id = ?', [$id]);
+
+        return $row === null ? null : (string) $row['password'];
+    }
+
+    /**
      * Landing page: active, non-deleted employees, optionally filtered by name, sorted by name.
      *
      * @return list<Employee>
@@ -224,6 +234,32 @@ final class EmployeeRepository
     }
 
     /**
+     * First-login completion: new password + Category B fields + profile_completed_at, in ONE UPDATE.
+     * Works only once (profile_completed_at IS NULL). Returns 1 when saved, 0 otherwise.
+     */
+    public function completeProfile(
+        int $id,
+        string $passwordHash,
+        string $phone,
+        ?string $secondPhone,
+        string $personalEmail,
+        string $nid,
+        string $address,
+        string $birthDate,
+    ): int {
+        $now = $this->clock->nowForDb();
+
+        return $this->database->execute(
+            'UPDATE employees
+                SET password = ?, phone = ?, second_phone = ?, personal_email = ?, nid = ?,
+                    address = ?, birth_date = ?, profile_completed_at = ?, updated_at = ?
+              WHERE id = ? AND profile_completed_at IS NULL AND deleted_at IS NULL',
+            [$passwordHash, $phone, $secondPhone, $personalEmail, $nid,
+             $address, $birthDate, $now, $now, $id]
+        );
+    }
+
+    /**
      * Returns 0 if the employee is deleted (or does not exist), 1 otherwise.
      */
     public function updateStatus(int $id, EmployeeStatus $status): int
@@ -235,7 +271,7 @@ final class EmployeeRepository
     }
 
     /**
-     * Stores a new password hash (rehash on login; later: first-login and password change).
+     * Stores a new password hash (rehash on login; later: the employee password change).
      */
     public function updatePassword(int $id, string $passwordHash): int
     {

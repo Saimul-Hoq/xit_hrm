@@ -3,20 +3,27 @@
 declare(strict_types=1);
 
 use App\Controllers\Employee\EmployeeDashboardController;
+use App\Controllers\Employee\ProfileController;
 use App\Controllers\Public\EmployeeAuthController;
 use App\Core\Router;
 use App\Middleware\EmployeeMiddleware;
+use App\Middleware\ProfileCompleteMiddleware;
 
 /**
- * Employee routes. Every route sits behind EmployeeMiddleware.
+ * Employee routes, in two groups:
  *
- * Step 22 splits this into two groups:
- *   [EmployeeMiddleware]                              logout, profile completion
- *   [EmployeeMiddleware, ProfileCompleteMiddleware]   everything else (dashboard, ...)
+ *   [EmployeeMiddleware]                              reachable BEFORE the profile is complete
+ *   [EmployeeMiddleware, ProfileCompleteMiddleware]   everything else: EVERY new employee page goes here
  */
 return static function (Router $router): void {
     $router->group([EmployeeMiddleware::class], static function (Router $router): void {
         $router->post('/employee/logout', EmployeeAuthController::class, 'logout');
-        $router->get('/employee/dashboard', EmployeeDashboardController::class, 'index');
+
+        $router->get('/employee/profile/complete', ProfileController::class, 'showComplete');
+        $router->post('/employee/profile/complete', ProfileController::class, 'complete');
+
+        $router->group([ProfileCompleteMiddleware::class], static function (Router $router): void {
+            $router->get('/employee/dashboard', EmployeeDashboardController::class, 'index');
+        });
     });
 };

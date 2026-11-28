@@ -17,6 +17,7 @@ use App\Controllers\Admin\AdminAuthController;
 use App\Controllers\Admin\AdminDashboardController;
 use App\Controllers\Admin\AdminEmployeeController;
 use App\Controllers\Employee\EmployeeDashboardController;
+use App\Controllers\Employee\ProfileController;
 use App\Controllers\Public\EmployeeAuthController;
 use App\Controllers\Public\LandingController;
 use App\Core\Clock;
@@ -32,15 +33,18 @@ use App\Core\View;
 use App\Middleware\AdminMiddleware;
 use App\Middleware\EmployeeMiddleware;
 use App\Middleware\GuestMiddleware;
+use App\Middleware\ProfileCompleteMiddleware;
 use App\Repositories\AdminRepository;
 use App\Repositories\DepartmentRepository;
 use App\Repositories\EmployeeRepository;
 use App\Services\AdminAccountService;
 use App\Services\AuthService;
 use App\Services\EmployeeService;
+use App\Services\ProfileService;
 use App\Validators\EmployeeCreateValidator;
 use App\Validators\LoginValidator;
 use App\Validators\PasswordChangeValidator;
+use App\Validators\ProfileValidator;
 
 $projectRoot = dirname(__DIR__);
 
@@ -107,16 +111,23 @@ $factories = [
         $resolve(DepartmentRepository::class),
         $database,
     ),
+    ProfileService::class => static fn (Closure $resolve): object => new ProfileService(
+        $resolve(EmployeeRepository::class),
+        $resolve(AuthService::class),
+        $clock,
+    ),
 
     // Validators
     LoginValidator::class          => static fn (Closure $resolve): object => new LoginValidator(),
     PasswordChangeValidator::class => static fn (Closure $resolve): object => new PasswordChangeValidator(),
     EmployeeCreateValidator::class => static fn (Closure $resolve): object => new EmployeeCreateValidator(),
+    ProfileValidator::class        => static fn (Closure $resolve): object => new ProfileValidator(),
 
     // Middleware
-    GuestMiddleware::class    => static fn (Closure $resolve): object => new GuestMiddleware($resolve(AuthService::class)),
-    AdminMiddleware::class    => static fn (Closure $resolve): object => new AdminMiddleware($resolve(AuthService::class)),
-    EmployeeMiddleware::class => static fn (Closure $resolve): object => new EmployeeMiddleware($resolve(AuthService::class)),
+    GuestMiddleware::class           => static fn (Closure $resolve): object => new GuestMiddleware($resolve(AuthService::class)),
+    AdminMiddleware::class           => static fn (Closure $resolve): object => new AdminMiddleware($resolve(AuthService::class)),
+    EmployeeMiddleware::class        => static fn (Closure $resolve): object => new EmployeeMiddleware($resolve(AuthService::class)),
+    ProfileCompleteMiddleware::class => static fn (Closure $resolve): object => new ProfileCompleteMiddleware($resolve(AuthService::class)),
 
     // Controllers: public
     LandingController::class => static fn (Closure $resolve): object => new LandingController(
@@ -170,6 +181,15 @@ $factories = [
     EmployeeDashboardController::class => static fn (Closure $resolve): object => new EmployeeDashboardController(
         $resolve(AuthService::class),
         $view,
+    ),
+    ProfileController::class => static fn (Closure $resolve): object => new ProfileController(
+        $resolve(AuthService::class),
+        $resolve(ProfileService::class),
+        $resolve(ProfileValidator::class),
+        $view,
+        $csrf,
+        $session,
+        $url,
     ),
 ];
 
