@@ -24,5 +24,11 @@ return static function (Router $router): void {
         $router->get('/admin/employees/create', AdminEmployeeController::class, 'create');
         $router->post('/admin/employees/create', AdminEmployeeController::class, 'store');
         $router->get('/admin/employees/credentials', AdminEmployeeController::class, 'credentials');
+
+        $router->get('/admin/employees/show', AdminEmployeeController::class, 'show');
+        $router->get('/admin/employees/edit', AdminEmployeeController::class, 'edit');
+        $router->post('/admin/employees/edit', AdminEmployeeController::class, 'update');
+        $router->post('/admin/employees/status', AdminEmployeeController::class, 'changeStatus');
+        $router->post('/admin/employees/delete', AdminEmployeeController::class, 'destroy');
     });
 };

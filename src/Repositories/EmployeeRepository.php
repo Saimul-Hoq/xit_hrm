@@ -16,7 +16,8 @@ use InvalidArgumentException;
  *
  * Read methods return soft-deleted employees too: callers decide (the admin may view deleted
  * employees; login and the landing page must not). The list methods follow the filter's
- * "show deleted" flag.
+ * "show deleted" flag. Write methods never touch a deleted employee (WHERE deleted_at IS NULL)
+ * and return the number of changed rows, so callers can detect "nothing changed".
  */
 final class EmployeeRepository
 {
@@ -110,10 +111,20 @@ final class EmployeeRepository
 
     /**
      * Is this official email used by ANY employee (including soft-deleted)? Case-insensitive.
+     *
+     * @param int|null $exceptId Ignore this employee (when editing them)
      */
-    public function existsByXitEmail(string $xitEmail): bool
+    public function existsByXitEmail(string $xitEmail, ?int $exceptId = null): bool
     {
-        return $this->database->fetchOne('SELECT 1 FROM employees WHERE xit_email = ? LIMIT 1', [$xitEmail]) !== null;
+        $sql    = 'SELECT 1 FROM employees WHERE xit_email = ?';
+        $params = [$xitEmail];
+
+        if ($exceptId !== null) {
+            $sql     .= ' AND id <> ?';
+            $params[] = $exceptId;
+        }
+
+        return $this->database->fetchOne($sql . ' LIMIT 1', $params) !== null;
     }
 
     /**
@@ -142,6 +153,56 @@ final class EmployeeRepository
         );
 
         return $this->database->lastInsertId();
+    }
+
+    /**
+     * Updates the Category A fields the admin may edit. Returns 0 if the employee is deleted
+     * (or does not exist), 1 otherwise (updated_at always changes).
+     */
+    public function update(
+        int $id,
+        string $employeeId,
+        string $name,
+        string $designation,
+        string $xitEmail,
+        string $joiningDate,
+        int $shiftDurationMinutes,
+    ): int {
+        return $this->database->execute(
+            'UPDATE employees
+                SET employee_id = ?, name = ?, designation = ?, xit_email = ?, joining_date = ?,
+                    shift_duration_minutes = ?, updated_at = ?
+              WHERE id = ? AND deleted_at IS NULL',
+            [$employeeId, $name, $designation, $xitEmail, $joiningDate,
+             $shiftDurationMinutes, $this->clock->nowForDb(), $id]
+        );
+    }
+
+    /**
+     * Returns 0 if the employee is deleted (or does not exist), 1 otherwise.
+     */
+    public function updateStatus(int $id, EmployeeStatus $status): int
+    {
+        return $this->database->execute(
+            'UPDATE employees SET status = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL',
+            [$status->value, $this->clock->nowForDb(), $id]
+        );
+    }
+
+    /**
+     * Soft delete. The WHERE clause repeats the business rule (inactive, not yet deleted),
+     * so a status change made a moment earlier by someone else cannot be bypassed.
+     * Returns 1 when deleted, 0 when the rule did not hold at the moment of writing.
+     */
+    public function softDelete(int $id): int
+    {
+        $now = $this->clock->nowForDb();
+
+        return $this->database->execute(
+            'UPDATE employees SET deleted_at = ?, updated_at = ?
+              WHERE id = ? AND status = ? AND deleted_at IS NULL',
+            [$now, $now, $id, EmployeeStatus::Inactive->value]
+        );
     }
 
     /**

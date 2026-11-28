@@ -1,14 +1,20 @@
-/*
- * XIT HRM - small UI behaviours shared by every page.
- * Loaded as an external file: the Content-Security-Policy forbids inline scripts.
- */
 'use strict';
 
+/**
+ * Small progressive enhancements. Everything here is wired through data-* attributes,
+ * because the CSP forbids inline scripts (no onclick="..." / onsubmit="...").
+ *
+ *   [data-password-toggle="<input id>"]  show/hide a password field (views/partials/password-input.php)
+ *   form[data-confirm="<question>"]      ask before submitting (e.g. delete an employee)
+ *
+ * The server never relies on these: rules are enforced in the services.
+ */
 document.addEventListener('DOMContentLoaded', () => {
-    // ------------------------------------------------------------------
-    // Show / hide password
-    //   <button type="button" data-password-toggle="inputId"> ... </button>
-    // ------------------------------------------------------------------
+    initPasswordToggles();
+    initConfirmations();
+});
+
+function initPasswordToggles() {
     document.querySelectorAll('[data-password-toggle]').forEach((button) => {
         const input = document.getElementById(button.dataset.passwordToggle);
 
@@ -16,20 +22,33 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        button.addEventListener('click', () => {
-            const show = input.type === 'password';
+        const eye    = button.querySelector('.icon-eye');
+        const eyeOff = button.querySelector('.icon-eye-off');
 
-            input.type = show ? 'text' : 'password';
-            button.setAttribute('aria-pressed', String(show));
-            button.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
-            button.querySelector('.icon-eye')?.classList.toggle('d-none', show);
-            button.querySelector('.icon-eye-off')?.classList.toggle('d-none', !show);
+        const setVisible = (visible) => {
+            input.type = visible ? 'text' : 'password';
+            button.setAttribute('aria-pressed', visible ? 'true' : 'false');
+            button.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
+            eye?.classList.toggle('d-none', visible);
+            eyeOff?.classList.toggle('d-none', !visible);
+        };
+
+        button.addEventListener('click', () => {
+            setVisible(input.type === 'password');
             input.focus();
         });
 
-        // Never submit (or let the browser remember) a password as visible text.
-        input.form?.addEventListener('submit', () => {
-            input.type = 'password';
+        // Never submit (or let the browser remember) the field while it is shown as plain text.
+        input.form?.addEventListener('submit', () => setVisible(false));
+    });
+}
+
+function initConfirmations() {
+    document.querySelectorAll('form[data-confirm]').forEach((form) => {
+        form.addEventListener('submit', (event) => {
+            if (!window.confirm(form.dataset.confirm)) {
+                event.preventDefault();
+            }
         });
     });
-});
+}

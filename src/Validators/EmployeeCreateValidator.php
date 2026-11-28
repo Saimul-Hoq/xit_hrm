@@ -7,20 +7,40 @@ namespace App\Validators;
 use App\Enums\EmployeeStatus;
 
 /**
- * "Add employee" form: Category A fields + departments + temporary password (format only).
- * Uniqueness of the ID and email, and whether the departments exist, are checked by EmployeeService.
+ * The employee form, in two modes:
  *
- * Step 20 extends this class for the edit form (same fields, no password).
+ *   validate()           "Add employee": Category A + departments + status + temporary password
+ *   validateForUpdate()  "Edit employee": the same WITHOUT status (own buttons) and password
+ *                        (the admin never changes an employee's password)
+ *
+ * Format only. Uniqueness of the ID and email, and whether the departments exist,
+ * are checked by EmployeeService.
  */
 final class EmployeeCreateValidator extends Validator
 {
+    private bool $forCreate = true;
+
     /**
      * @param array<string, string|list<string>> $input
      * @return array{
      *     employeeId: string, name: string, designation: string, xitEmail: string,
-     *     joiningDate: string, status: EmployeeStatus|null, shiftDurationMinutes: int,
-     *     departmentIds: list<int>, temporaryPassword: string
+     *     joiningDate: string, shiftDurationMinutes: int, departmentIds: list<int>
      * }
+     */
+    public function validateForUpdate(array $input): array
+    {
+        $this->forCreate = false;
+
+        try {
+            return $this->validate($input);
+        } finally {
+            $this->forCreate = true; // never leave the object stuck in update mode
+        }
+    }
+
+    /**
+     * @param array<string, string|list<string>> $input
+     * @return array<string, mixed> Create mode adds 'status' (EmployeeStatus|null) and 'temporaryPassword'
      */
     protected function rules(array $input): array
     {
@@ -29,8 +49,6 @@ final class EmployeeCreateValidator extends Validator
         $designation = $this->text($input, 'designation');
         $xitEmail    = mb_strtolower($this->text($input, 'xit_email'));
         $joiningDate = $this->text($input, 'joining_date');
-        $status      = EmployeeStatus::tryFrom($this->text($input, 'status'));
-        $password    = $this->raw($input, 'temporary_password');
 
         if ($this->required('employee_id', $employeeId, 'Employee ID')) {
             $this->employeeId('employee_id', $employeeId, 'Employee ID');
@@ -49,10 +67,6 @@ final class EmployeeCreateValidator extends Validator
         $this->required('joining_date', $joiningDate, 'Joining date');
         $this->date('joining_date', $joiningDate, 'Joining date');
 
-        if ($status === null) {
-            $this->addError('status', 'Choose a status.');
-        }
-
         $departmentIds = $this->idList($input, 'departments', 'Departments');
 
         if ($departmentIds === [] && !$this->hasError('departments')) {
@@ -67,18 +81,29 @@ final class EmployeeCreateValidator extends Validator
             $this->addError('shift', 'The shift must be longer than 0 minutes.');
         }
 
-        $this->newPassword('temporary_password', $password, 'Temporary password');
-
-        return [
+        $clean = [
             'employeeId'           => $employeeId,
             'name'                 => $name,
             'designation'          => $designation,
             'xitEmail'             => $xitEmail,
             'joiningDate'          => $joiningDate,
-            'status'               => $status,
             'shiftDurationMinutes' => ($hours ?? 0) * 60 + ($minutes ?? 0),
             'departmentIds'        => $departmentIds,
-            'temporaryPassword'    => $password,
         ];
+
+        if (!$this->forCreate) {
+            return $clean;
+        }
+
+        $status   = EmployeeStatus::tryFrom($this->text($input, 'status'));
+        $password = $this->raw($input, 'temporary_password');
+
+        if ($status === null) {
+            $this->addError('status', 'Choose a status.');
+        }
+
+        $this->newPassword('temporary_password', $password, 'Temporary password');
+
+        return $clean + ['status' => $status, 'temporaryPassword' => $password];
     }
 }
