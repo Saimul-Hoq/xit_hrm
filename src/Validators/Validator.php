@@ -25,6 +25,9 @@ abstract class Validator
     /** bcrypt uses only the first 72 bytes of a password; longer ones are refused, not silently cut. */
     public const PASSWORD_MAX_BYTES = 72;
 
+    /** Employee codes: 3–20 chars, capital letters / digits / hyphens, starting with a letter (e.g. XIT-001). */
+    public const EMPLOYEE_ID_PATTERN = '/^[A-Z][A-Z0-9-]{2,19}$/';
+
     /** @var array<string, string> Field => user-facing message */
     private array $errors = [];
 
@@ -79,6 +82,36 @@ abstract class Validator
         $value = $input[$field] ?? '';
 
         return is_string($value) ? $value : '';
+    }
+
+    /**
+     * A checkbox group of database ids (e.g. departments[]). Every item must be a positive whole number.
+     * Duplicates are removed. Anything malformed → one error for the field and [].
+     *
+     * @param array<string, string|list<string>> $input
+     * @return list<int>
+     */
+    protected function idList(array $input, string $field, string $label): array
+    {
+        $value = $input[$field] ?? [];
+
+        if (!is_array($value)) {
+            $this->addError($field, "{$label}: invalid selection.");
+            return [];
+        }
+
+        $ids = [];
+
+        foreach ($value as $item) {
+            if (!is_string($item) || preg_match('/^[1-9]\d{0,9}$/', $item) !== 1) {
+                $this->addError($field, "{$label}: invalid selection.");
+                return [];
+            }
+
+            $ids[] = (int) $item;
+        }
+
+        return array_values(array_unique($ids));
     }
 
     // ------------------------------------------------------------------ checks (true = OK)
@@ -156,6 +189,40 @@ abstract class Validator
         }
 
         return true;
+    }
+
+    /**
+     * Employee code format (see EMPLOYEE_ID_PATTERN). Pass the value already upper-cased.
+     */
+    protected function employeeId(string $field, string $value, string $label): bool
+    {
+        if ($this->hasError($field) || $value === '') {
+            return !$this->hasError($field);
+        }
+
+        if (preg_match(self::EMPLOYEE_ID_PATTERN, $value) !== 1) {
+            $this->addError($field, "{$label} must be 3–20 characters: capital letters, digits and hyphens, starting with a letter (e.g. XIT-001).");
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * A required whole number between $min and $max. Returns the int, or null on any error.
+     */
+    protected function integerBetween(string $field, string $value, int $min, int $max, string $label): ?int
+    {
+        if (!$this->required($field, $value, $label)) {
+            return null;
+        }
+
+        if (preg_match('/^\d{1,9}$/', $value) !== 1 || (int) $value < $min || (int) $value > $max) {
+            $this->addError($field, "{$label} must be a whole number from {$min} to {$max}.");
+            return null;
+        }
+
+        return (int) $value;
     }
 
     /**

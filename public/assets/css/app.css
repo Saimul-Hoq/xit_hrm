@@ -1,19 +1,17 @@
-/*
- * XIT HRM - custom styles.
- * The CSP forbids style="..." attributes, so every custom style lives here as a class.
- */
-
+/* ------------------------------------------------------------------ page */
 body {
     min-height: 100vh;
 }
 
-/*
- * Full-height area that centres its content horizontally AND vertically.
- * --screen-offset = vertical space already used around <main>:
- *   guest layout: 6rem (py-5 padding)
- *   app layout:   7rem (navbar + py-4 padding)  → add the "in-app" class
+/* ------------------------------------------------------------------ centred cards
+ * Every centred card uses:  .center-screen > .center-card
+ *   .center-screen          guest layout (main has py-5 = 6rem of padding)
+ *   .center-screen.in-app   app layout (navbar + py-4 ≈ 7rem)
+ *   .center-card            420px: login, password, credentials, error pages
+ *   .center-card.wide       800px: employee create / edit forms
+ * A card taller than the screen simply grows; nothing is cut off.
  */
-.auth-screen {
+.center-screen {
     --screen-offset: 6rem;
     min-height: calc(100vh - var(--screen-offset));
     display: flex;
@@ -21,30 +19,30 @@ body {
     justify-content: center;
 }
 
-.auth-screen.in-app {
+.center-screen.in-app {
     --screen-offset: 7rem;
 }
 
-/* Narrow centred card for login, password and other single-form pages. */
-.auth-card {
+.center-card {
     width: 100%;
     max-width: 420px;
     margin-inline: auto;
 }
 
-/* ------------------------------------------------------------------
- * Password field with the show/hide (eye) button inside, on the right
- * ------------------------------------------------------------------ */
+.center-card.wide {
+    max-width: 800px;
+}
+
+/* ------------------------------------------------------------------ password eye toggle */
 .password-field {
     position: relative;
 }
 
-/* Keep typed text from running underneath the eye button. */
 .password-field .form-control {
     padding-right: 2.75rem;
 }
 
-/* Bootstrap's red "!" icon would sit under the eye: hide it here (the red border and message remain). */
+/* Bootstrap's red "!" icon would sit under the eye; the red border is enough. */
 .password-field .form-control.is-invalid {
     background-image: none;
 }
@@ -54,23 +52,19 @@ body {
     top: 50%;
     right: 0.5rem;
     transform: translateY(-50%);
-    display: flex;
-    align-items: center;
     padding: 0.25rem;
     border: 0;
-    border-radius: var(--bs-border-radius-sm);
     background: transparent;
     color: var(--bs-secondary-color);
-    line-height: 1;
-    cursor: pointer;
+    line-height: 0;
 }
 
 .password-toggle:hover {
     color: var(--bs-body-color);
 }
 
-/* Visible focus for keyboard users (Tab), without a permanent border. */
 .password-toggle:focus-visible {
     outline: 2px solid var(--bs-primary);
     outline-offset: 2px;
+    border-radius: 0.25rem;
 }

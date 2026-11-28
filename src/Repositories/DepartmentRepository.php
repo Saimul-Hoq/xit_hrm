@@ -8,7 +8,7 @@ use App\Core\Database;
 use App\Entities\Department;
 
 /**
- * All SQL for `departments` and reading the `employee_departments` link table.
+ * All SQL for `departments` and the `employee_departments` link table.
  * Departments are always listed in seed order (by id).
  */
 final class DepartmentRepository
@@ -47,5 +47,43 @@ final class DepartmentRepository
         );
 
         return array_map(static fn (array $row): Department => Department::fromArray($row), $rows);
+    }
+
+    /**
+     * Which of these ids really exist? Placeholders are generated from the COUNT only;
+     * the values are still bound, so this dynamic SQL stays injection-proof.
+     *
+     * @param list<int> $ids
+     * @return list<int>
+     */
+    public function existingIds(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        $placeholders = implode(', ', array_fill(0, count($ids), '?'));
+        $rows         = $this->database->fetchAll("SELECT id FROM departments WHERE id IN ({$placeholders})", $ids);
+
+        return array_map(static fn (array $row): int => (int) $row['id'], $rows);
+    }
+
+    /**
+     * Makes the employee belong to exactly these departments.
+     * Several writes: call it inside Database::transaction().
+     *
+     * @param int       $employeeId    Internal employees.id
+     * @param list<int> $departmentIds
+     */
+    public function replaceForEmployee(int $employeeId, array $departmentIds): void
+    {
+        $this->database->execute('DELETE FROM employee_departments WHERE employee_id = ?', [$employeeId]);
+
+        foreach (array_unique($departmentIds) as $departmentId) {
+            $this->database->execute(
+                'INSERT INTO employee_departments (employee_id, department_id) VALUES (?, ?)',
+                [$employeeId, $departmentId]
+            );
+        }
     }
 }

@@ -26,6 +26,9 @@ declare(strict_types=1);
                 <li class="nav-item">
                     <a class="nav-link" href="<?= $view->url('/admin/dashboard') ?>">Employees</a>
                 </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="<?= $view->url('/admin/employees/create') ?>">Add employee</a>
+                </li>
             </ul>
 
             <ul class="navbar-nav align-items-md-center">

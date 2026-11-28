@@ -6,8 +6,8 @@ declare(strict_types=1);
 
 $errors = $view->errors();
 ?>
-<div class="auth-screen">
-    <div class="auth-card">
+<div class="center-screen">
+    <div class="center-card">
         <div class="card shadow-sm">
             <div class="card-body p-4">
                 <h1 class="h4 mb-1">Admin login</h1>

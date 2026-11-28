@@ -15,6 +15,7 @@ declare(strict_types=1);
 use App\Controllers\Admin\AdminAccountController;
 use App\Controllers\Admin\AdminAuthController;
 use App\Controllers\Admin\AdminDashboardController;
+use App\Controllers\Admin\AdminEmployeeController;
 use App\Core\Clock;
 use App\Core\Config;
 use App\Core\Csrf;
@@ -28,8 +29,12 @@ use App\Core\View;
 use App\Middleware\AdminMiddleware;
 use App\Middleware\GuestMiddleware;
 use App\Repositories\AdminRepository;
+use App\Repositories\DepartmentRepository;
+use App\Repositories\EmployeeRepository;
 use App\Services\AdminAccountService;
 use App\Services\AuthService;
+use App\Services\EmployeeService;
+use App\Validators\EmployeeCreateValidator;
 use App\Validators\LoginValidator;
 use App\Validators\PasswordChangeValidator;
 
@@ -78,7 +83,9 @@ $errorHandler = new ErrorHandler($view, $session, $url, $config->get('app.debug'
  */
 $factories = [
     // Repositories
-    AdminRepository::class => static fn (Closure $resolve): object => new AdminRepository($database, $clock),
+    AdminRepository::class      => static fn (Closure $resolve): object => new AdminRepository($database, $clock),
+    EmployeeRepository::class   => static fn (Closure $resolve): object => new EmployeeRepository($database, $clock),
+    DepartmentRepository::class => static fn (Closure $resolve): object => new DepartmentRepository($database),
 
     // Services
     AuthService::class => static fn (Closure $resolve): object => new AuthService(
@@ -90,10 +97,16 @@ $factories = [
         $resolve(AdminRepository::class),
         $resolve(AuthService::class),
     ),
+    EmployeeService::class => static fn (Closure $resolve): object => new EmployeeService(
+        $resolve(EmployeeRepository::class),
+        $resolve(DepartmentRepository::class),
+        $database,
+    ),
 
     // Validators
     LoginValidator::class          => static fn (Closure $resolve): object => new LoginValidator(),
     PasswordChangeValidator::class => static fn (Closure $resolve): object => new PasswordChangeValidator(),
+    EmployeeCreateValidator::class => static fn (Closure $resolve): object => new EmployeeCreateValidator(),
 
     // Middleware
     GuestMiddleware::class => static fn (Closure $resolve): object => new GuestMiddleware($resolve(AuthService::class)),
@@ -120,6 +133,16 @@ $factories = [
         $csrf,
         $session,
         $url,
+    ),
+    AdminEmployeeController::class => static fn (Closure $resolve): object => new AdminEmployeeController(
+        $resolve(AuthService::class),
+        $resolve(EmployeeService::class),
+        $resolve(EmployeeCreateValidator::class),
+        $view,
+        $csrf,
+        $session,
+        $url,
+        $clock,
     ),
 ];
 

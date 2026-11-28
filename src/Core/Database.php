@@ -6,9 +6,11 @@ namespace App\Core;
 
 use App\Exceptions\DatabaseException;
 use App\Traits\Loggable;
+use Closure;
 use mysqli;
 use mysqli_sql_exception;
 use mysqli_stmt;
+use Throwable;
 
 /**
  * Owns the single mysqli connection for the request, and runs prepared statements.
@@ -18,6 +20,7 @@ use mysqli_stmt;
  * - Every connection: utf8mb4, strict SQL mode, time_zone = Clock's numeric offset.
  * - Query helpers: every value travels as a bound parameter, never inside the SQL text.
  *   Failures become DatabaseException whose message contains the SQL but NEVER the values.
+ * - transaction(): several writes that must all succeed or all be undone.
  *
  * Repositories receive this object and use fetchOne() / fetchAll() / execute().
  */
@@ -68,6 +71,31 @@ final class Database
     public function isConnected(): bool
     {
         return $this->connection !== null;
+    }
+
+    /**
+     * Runs $work inside a transaction: COMMIT if it returns, ROLLBACK if it throws
+     * (the exception then continues). Returns whatever $work returns.
+     *
+     * @template T
+     * @param Closure(): T $work
+     * @return T
+     */
+    public function transaction(Closure $work): mixed
+    {
+        $connection = $this->connection();
+        $connection->begin_transaction();
+
+        try {
+            $result = $work();
+            $connection->commit();
+
+            return $result;
+        } catch (Throwable $exception) {
+            $connection->rollback();
+
+            throw $exception;
+        }
     }
 
     /**

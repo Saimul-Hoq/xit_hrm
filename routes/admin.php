@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Controllers\Admin\AdminAccountController;
 use App\Controllers\Admin\AdminAuthController;
 use App\Controllers\Admin\AdminDashboardController;
+use App\Controllers\Admin\AdminEmployeeController;
 use App\Core\Router;
 use App\Middleware\AdminMiddleware;
 
@@ -19,5 +20,9 @@ return static function (Router $router): void {
 
         $router->get('/admin/account/password', AdminAccountController::class, 'showPasswordForm');
         $router->post('/admin/account/password', AdminAccountController::class, 'changePassword');
+
+        $router->get('/admin/employees/create', AdminEmployeeController::class, 'create');
+        $router->post('/admin/employees/create', AdminEmployeeController::class, 'store');
+        $router->get('/admin/employees/credentials', AdminEmployeeController::class, 'credentials');
     });
 };
