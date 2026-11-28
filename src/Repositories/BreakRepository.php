@@ -114,4 +114,22 @@ final class BreakRepository
             [$endedAt, $id]
         );
     }
+
+    /**
+     * Admin correction: the day gets EXACTLY these breaks. Several writes: call it inside
+     * Database::transaction() (together with the record update).
+     *
+     * @param list<array{start: string, end: string|null}> $breaks Y-m-d H:i:s strings
+     */
+    public function replaceForAttendance(int $attendanceId, array $breaks): void
+    {
+        $this->database->execute('DELETE FROM break_sessions WHERE attendance_id = ?', [$attendanceId]);
+
+        foreach ($breaks as $break) {
+            $this->database->execute(
+                'INSERT INTO break_sessions (attendance_id, started_at, ended_at) VALUES (?, ?, ?)',
+                [$attendanceId, $break['start'], $break['end']]
+            );
+        }
+    }
 }

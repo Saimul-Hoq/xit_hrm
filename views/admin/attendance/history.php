@@ -6,7 +6,8 @@ use App\Core\DurationFormatter;
 use App\Services\AttendanceService;
 
 /**
- * Admin: every attendance day of one employee, newest first.
+ * Admin: every attendance day of one employee, newest first, with Edit / Add record
+ * (not for deleted employees: their attendance is read-only).
  *
  * @var App\Core\View          $view
  * @var App\Entities\Employee  $employee
@@ -15,7 +16,8 @@ use App\Services\AttendanceService;
  * @var string                 $today      YYYY-MM-DD
  */
 
-$time = static fn (?DateTimeImmutable $moment): string => $moment === null ? '—' : $view->e($moment->format('g:i A'));
+$time     = static fn (?DateTimeImmutable $moment): string => $moment === null ? '—' : $view->e($moment->format('g:i A'));
+$editable = !$employee->isDeleted();
 
 /** A running day on an earlier date was never ended. */
 $badge = static function (string $state, bool $isToday): array {
@@ -37,7 +39,10 @@ $badge = static function (string $state, bool $isToday): array {
             <?php endif; ?>
         </div>
     </div>
-    <div class="d-flex gap-2">
+    <div class="d-flex flex-wrap gap-2">
+        <?php if ($editable): ?>
+            <a href="<?= $view->url('/admin/attendance/create', ['employee' => $employee->getId()]) ?>" class="btn btn-primary">Add record</a>
+        <?php endif; ?>
         <a href="<?= $view->url('/admin/employees/show', ['id' => $employee->getId()]) ?>" class="btn btn-outline-secondary">Employee details</a>
         <a href="<?= $view->url('/admin/attendance') ?>" class="btn btn-outline-secondary">Daily list</a>
     </div>
@@ -64,6 +69,9 @@ $badge = static function (string $state, bool $isToday): array {
                         <th scope="col">Ended</th>
                         <th scope="col">Worked</th>
                         <th scope="col">Break</th>
+                        <?php if ($editable): ?>
+                            <th scope="col" class="col-action"><span class="visually-hidden">Actions</span></th>
+                        <?php endif; ?>
                     </tr>
                 </thead>
                 <tbody>
@@ -89,6 +97,12 @@ $badge = static function (string $state, bool $isToday): array {
                                     <span class="small text-secondary">(<?= $view->e($row['breakCount']) ?>)</span>
                                 <?php endif; ?>
                             </td>
+                            <?php if ($editable): ?>
+                                <td class="col-action">
+                                    <a href="<?= $view->url('/admin/attendance/edit', ['id' => $record->getId()]) ?>"
+                                       class="btn btn-sm btn-outline-primary">Edit</a>
+                                </td>
+                            <?php endif; ?>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>

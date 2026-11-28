@@ -11,8 +11,6 @@ use App\Entities\AttendanceRecord;
 /**
  * All SQL for `attendance_records`. Prepared statements only.
  * Times are passed in as "Y-m-d H:i:s" strings from Clock (never SQL NOW()).
- *
- * Steps 25–28: employee dashboard, admin daily list, histories. Step 29 adds the admin's edits.
  */
 final class AttendanceRepository
 {
@@ -24,10 +22,13 @@ final class AttendanceRepository
     ) {
     }
 
-    public function findById(int $id): ?AttendanceRecord
+    /**
+     * $forUpdate = true locks the row until the surrounding transaction ends (admin edits).
+     */
+    public function findById(int $id, bool $forUpdate = false): ?AttendanceRecord
     {
         $row = $this->database->fetchOne(
-            'SELECT ' . self::COLUMNS . ' FROM attendance_records WHERE id = ?',
+            'SELECT ' . self::COLUMNS . ' FROM attendance_records WHERE id = ?' . ($forUpdate ? ' FOR UPDATE' : ''),
             [$id]
         );
 
@@ -125,24 +126,39 @@ final class AttendanceRepository
     }
 
     /**
-     * "Start Work". A second record for the same employee and day fails with a duplicate-key
-     * DatabaseException (the UNIQUE constraint) - the caller turns that into a friendly message.
-     * Returns the new id.
+     * "Start Work" (leftAt null), or an admin-created day (leftAt set or null).
+     * A second record for the same employee and day fails with a duplicate-key DatabaseException
+     * (the UNIQUE constraint); the caller turns that into a friendly message. Returns the new id.
      *
-     * @param string $date     YYYY-MM-DD
-     * @param string $joinedAt Y-m-d H:i:s
+     * @param string      $date     YYYY-MM-DD
+     * @param string      $joinedAt Y-m-d H:i:s
+     * @param string|null $leftAt   Y-m-d H:i:s
      */
-    public function insert(int $employeeId, string $date, string $joinedAt): int
+    public function insert(int $employeeId, string $date, string $joinedAt, ?string $leftAt = null): int
     {
         $now = $this->clock->nowForDb();
 
         $this->database->execute(
             'INSERT INTO attendance_records (employee_id, attendance_date, joined_at, left_at, created_at, updated_at)
-             VALUES (?, ?, ?, NULL, ?, ?)',
-            [$employeeId, $date, $joinedAt, $now, $now]
+             VALUES (?, ?, ?, ?, ?, ?)',
+            [$employeeId, $date, $joinedAt, $leftAt, $now, $now]
         );
 
         return $this->database->lastInsertId();
+    }
+
+    /**
+     * Admin correction: sets both times (left null = the day is running again).
+     *
+     * @param string      $joinedAt Y-m-d H:i:s
+     * @param string|null $leftAt   Y-m-d H:i:s
+     */
+    public function updateTimes(int $id, string $joinedAt, ?string $leftAt): int
+    {
+        return $this->database->execute(
+            'UPDATE attendance_records SET joined_at = ?, left_at = ?, updated_at = ? WHERE id = ?',
+            [$joinedAt, $leftAt, $this->clock->nowForDb(), $id]
+        );
     }
 
     /**

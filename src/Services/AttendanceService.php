@@ -12,6 +12,7 @@ use App\Entities\BreakSession;
 use App\Entities\Employee;
 use App\Exceptions\BusinessRuleException;
 use App\Exceptions\DatabaseException;
+use App\Exceptions\ValidationException;
 use App\Filters\AttendanceFilter;
 use App\Repositories\AttendanceRepository;
 use App\Repositories\BreakRepository;
@@ -20,17 +21,16 @@ use DateTimeImmutable;
 
 /**
  * Attendance: the employee's dashboard and four actions, the admin's daily overview,
- * and the per-employee history.
+ * the per-employee history, and the admin's corrections (edit / create).
  *
  * States are DERIVED from a record (never stored):
  *   not_started  no record
  *   working      record not finished, no open break
  *   on_break     record not finished, one open break
- *   finished     record has left_at   (End Work is final)
+ *   finished     record has left_at   (End Work is final for the employee; the admin may correct)
  *
  * Employee "current record" = the latest UNFINISHED record (any date), otherwise today's record.
- * Break / Resume / End run in a transaction behind a row lock, so double clicks and
- * two tabs cannot create two open breaks or end a day twice.
+ * Every write that touches an existing day runs in a transaction behind a row lock.
  */
 final class AttendanceService
 {
@@ -277,6 +277,191 @@ final class AttendanceService
             'paginator' => $paginator,
             'today'     => $now->format(Clock::DB_DATE),
         ];
+    }
+
+    // ------------------------------------------------------------------ admin corrections
+
+    public function findRecord(int $id): ?AttendanceRecord
+    {
+        return $this->records->findById($id);
+    }
+
+    /**
+     * @return list<BreakSession>
+     */
+    public function breaksOf(AttendanceRecord $record): array
+    {
+        return $this->breaks->findForAttendance($record->getId());
+    }
+
+    /**
+     * Saves corrected times and the complete list of breaks, in ONE transaction behind a row lock.
+     *
+     * @param array{joinedAt: string, leftAt: string|null, breaks: list<array{start: string, end: string|null}>} $data
+     *        Output of AttendanceEditValidator::validate()
+     *
+     * @throws BusinessRuleException The employee is deleted, or the record vanished
+     * @throws ValidationException   Any rule from concept 2.1
+     */
+    public function updateRecord(AttendanceRecord $record, Employee $employee, array $data): void
+    {
+        $this->assertEditable($employee);
+
+        $day = $this->buildDay($record->getAttendanceDate()->format(Clock::DB_DATE), $data);
+
+        $this->database->transaction(function () use ($record, $day): void {
+            $locked = $this->records->findById($record->getId(), forUpdate: true)
+                ?? throw new BusinessRuleException('This attendance record no longer exists.');
+
+            $this->records->updateTimes($locked->getId(), $day['joinedAt'], $day['leftAt']);
+            $this->breaks->replaceForAttendance($locked->getId(), $day['breaks']);
+        });
+    }
+
+    /**
+     * Creates a day for an employee (e.g. a forgotten Start Work). Returns the new record id.
+     *
+     * @param array{date: string, joinedAt: string, leftAt: string|null, breaks: list<array{start: string, end: string|null}>} $data
+     *        Output of AttendanceEditValidator::validateForCreate()
+     *
+     * @throws BusinessRuleException The employee is deleted
+     * @throws ValidationException   Future date, before joining, duplicate day, or any rule from concept 2.1
+     */
+    public function createRecord(Employee $employee, array $data): int
+    {
+        $this->assertEditable($employee);
+
+        $date        = $data['date'];
+        $today       = $this->clock->todayForDb();
+        $joiningDate = $employee->getJoiningDate()->format(Clock::DB_DATE);
+
+        if ($date > $today) {
+            throw new ValidationException(['date' => 'The date cannot be in the future.']);
+        }
+
+        if ($date < $joiningDate) {
+            throw new ValidationException(['date' => "The date is before the employee's joining date ({$employee->getJoiningDate()->format('j M Y')})."]);
+        }
+
+        if ($this->records->findForEmployeeOnDate($employee->getId(), $date) !== null) {
+            throw new ValidationException(['date' => 'This employee already has a record on that date. Edit it instead.']);
+        }
+
+        $day = $this->buildDay($date, $data);
+
+        try {
+            return $this->database->transaction(function () use ($employee, $date, $day): int {
+                $id = $this->records->insert($employee->getId(), $date, $day['joinedAt'], $day['leftAt']);
+                $this->breaks->replaceForAttendance($id, $day['breaks']);
+
+                return $id;
+            });
+        } catch (DatabaseException $exception) {
+            // The employee pressed Start Work for that day a moment ago: the UNIQUE constraint caught it.
+            if ($exception->isDuplicateKey()) {
+                throw new ValidationException(['date' => 'This employee already has a record on that date. Edit it instead.']);
+            }
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * Turns HH:MM times on $date into full moments and applies every rule. A time earlier than the
+     * start time is on the NEXT day (days may run past midnight).
+     *
+     * @param array{joinedAt: string, leftAt: string|null, breaks: list<array{start: string, end: string|null}>} $data
+     * @return array{joinedAt: string, leftAt: string|null, breaks: list<array{start: string, end: string|null}>} Y-m-d H:i:s
+     * @throws ValidationException
+     */
+    private function buildDay(string $date, array $data): array
+    {
+        $now    = $this->clock->now();
+        $today  = $now->format(Clock::DB_DATE);
+        $errors = [];
+
+        $joined = $this->moment($date, $data['joinedAt'], $data['joinedAt']);
+        $left   = $data['leftAt'] === null ? null : $this->moment($date, $data['leftAt'], $data['joinedAt']);
+
+        if ($joined > $now) {
+            $errors['joined_at'] = 'The start time cannot be in the future.';
+        }
+
+        if ($left === null && $date < $today) {
+            $errors['left_at'] = 'A day before today needs an end time.';
+        } elseif ($left !== null && $left <= $joined) {
+            $errors['left_at'] = 'The end time must be after the start time.';
+        } elseif ($left !== null && $left > $now) {
+            $errors['left_at'] = 'The end time cannot be in the future.';
+        }
+
+        // Breaks, sorted by start, checked against the day and against each other.
+        $dayEnd = $left ?? $now;
+        $breaks = array_map(fn (array $b): array => [
+            'start' => $this->moment($date, $b['start'], $data['joinedAt']),
+            'end'   => $b['end'] === null ? null : $this->moment($date, $b['end'], $data['joinedAt']),
+        ], $data['breaks']);
+
+        usort($breaks, static fn (array $a, array $b): int => $a['start'] <=> $b['start']);
+
+        $previousEnd = null;
+        $lastIndex   = count($breaks) - 1;
+
+        foreach ($breaks as $index => $break) {
+            $label = 'The break at ' . $break['start']->format('H:i');
+
+            $problem = match (true) {
+                $break['start'] < $joined || $break['start'] >= $dayEnd
+                    => "{$label} must lie between the start and the end of the day.",
+                $break['end'] === null && $left !== null
+                    => "{$label} needs an end time, because the day has ended.",
+                $break['end'] === null && $index !== $lastIndex
+                    => "{$label} has no end time: only the last break can still be running.",
+                $break['end'] !== null && $break['end'] <= $break['start']
+                    => "{$label} must end after it starts.",
+                $break['end'] !== null && $break['end'] > $dayEnd
+                    => "{$label} must end before the end of the day" . ($left === null ? ' (or now).' : '.'),
+                $previousEnd !== null && $break['start'] < $previousEnd
+                    => "{$label} overlaps the previous break.",
+                default => null,
+            };
+
+            if ($problem !== null) {
+                $errors['breaks'] = $problem;
+                break;
+            }
+
+            $previousEnd = $break['end'] ?? $dayEnd;
+        }
+
+        if ($errors !== []) {
+            throw new ValidationException($errors);
+        }
+
+        return [
+            'joinedAt' => $joined->format(Clock::DB_DATETIME),
+            'leftAt'   => $left?->format(Clock::DB_DATETIME),
+            'breaks'   => array_map(static fn (array $b): array => [
+                'start' => $b['start']->format(Clock::DB_DATETIME),
+                'end'   => $b['end']?->format(Clock::DB_DATETIME),
+            ], $breaks),
+        ];
+    }
+
+    /** "13:30" on $date; earlier than the start time → the next day. Seconds are always :00. */
+    private function moment(string $date, string $time, string $joinedTime): DateTimeImmutable
+    {
+        $moment = $this->clock->fromDbDateTime("{$date} {$time}:00");
+
+        return $time < $joinedTime ? $moment->modify('+1 day') : $moment;
+    }
+
+    /** Deleted employees are read-only everywhere, attendance included. */
+    private function assertEditable(Employee $employee): void
+    {
+        if ($employee->isDeleted()) {
+            throw new BusinessRuleException('Attendance of a deleted employee cannot be changed.');
+        }
     }
 
     // ------------------------------------------------------------------ helpers

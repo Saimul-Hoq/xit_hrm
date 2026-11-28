@@ -50,6 +50,7 @@ use App\Services\EmployeeService;
 use App\Services\FileUploadService;
 use App\Services\ProfileService;
 use App\Services\WorkTimeCalculator;
+use App\Validators\AttendanceEditValidator;
 use App\Validators\EmployeeCreateValidator;
 use App\Validators\LoginValidator;
 use App\Validators\PasswordChangeValidator;
@@ -148,6 +149,7 @@ $factories = [
     PasswordChangeValidator::class => static fn (Closure $resolve): object => new PasswordChangeValidator(),
     EmployeeCreateValidator::class => static fn (Closure $resolve): object => new EmployeeCreateValidator(),
     ProfileValidator::class        => static fn (Closure $resolve): object => new ProfileValidator(),
+    AttendanceEditValidator::class => static fn (Closure $resolve): object => new AttendanceEditValidator(),
 
     // Middleware
     GuestMiddleware::class           => static fn (Closure $resolve): object => new GuestMiddleware($resolve(AuthService::class)),
@@ -206,7 +208,9 @@ $factories = [
         $resolve(AuthService::class),
         $resolve(AttendanceService::class),
         $resolve(EmployeeService::class),
+        $resolve(AttendanceEditValidator::class),
         $view,
+        $csrf,
         $session,
         $url,
         $clock,

@@ -36,5 +36,9 @@ return static function (Router $router): void {
 
         $router->get('/admin/attendance', AdminAttendanceController::class, 'index');
         $router->get('/admin/attendance/history', AdminAttendanceController::class, 'history');
+        $router->get('/admin/attendance/edit', AdminAttendanceController::class, 'edit');
+        $router->post('/admin/attendance/edit', AdminAttendanceController::class, 'update');
+        $router->get('/admin/attendance/create', AdminAttendanceController::class, 'create');
+        $router->post('/admin/attendance/create', AdminAttendanceController::class, 'store');
     });
 };

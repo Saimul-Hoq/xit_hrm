@@ -120,7 +120,7 @@ $filtered = !$isToday || $filter->search() !== '';
                         <th scope="col"><span class="visually-hidden">Actions</span></th>
                     </tr>
                 </thead>
-                <tbody class="px-3">
+                <tbody>
                     <?php foreach ($rows as $row): ?>
                         <?php
                         $employee = $row['employee'];
@@ -148,8 +148,19 @@ $filtered = !$isToday || $filter->search() !== '';
                             <td><?= $summary === null ? $dash : $view->e(DurationFormatter::format($summary['breakMinutes'])) ?></td>
                             <td><?= $view->e(DurationFormatter::format($employee->getShiftDurationMinutes())) ?></td>
                             <td>
-                                <a href="<?= $view->url('/admin/attendance/history', ['employee' => $employee->getId()]) ?>"
-                                   class="btn btn-sm btn-outline-primary">History</a>
+                                <div class="d-flex gap-2">
+                                    <?php if (!$employee->isDeleted()): ?>
+                                        <?php if ($record !== null): ?>
+                                            <a href="<?= $view->url('/admin/attendance/edit', ['id' => $record->getId()]) ?>"
+                                               class="btn btn-sm btn-outline-primary">Edit</a>
+                                        <?php else: ?>
+                                            <a href="<?= $view->url('/admin/attendance/create', ['employee' => $employee->getId(), 'date' => $filter->date()]) ?>"
+                                               class="btn btn-sm btn-outline-primary">Add</a>
+                                        <?php endif; ?>
+                                    <?php endif; ?>
+                                    <a href="<?= $view->url('/admin/attendance/history', ['employee' => $employee->getId()]) ?>"
+                                       class="btn btn-sm btn-outline-secondary">History</a>
+                                </div>
                             </td>
                         </tr>
                     <?php endforeach; ?>
