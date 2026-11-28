@@ -8,7 +8,7 @@ body {
  *   .center-screen          guest layout (main has py-5 = 6rem of padding)
  *   .center-screen.in-app   app layout (navbar + py-4 ≈ 7rem)
  *   .center-card            420px: login, password, credentials, error pages
- *   .center-card.wide       800px: employee create / edit forms
+ *   .center-card.wide       800px: forms and detail pages
  * A card taller than the screen simply grows; nothing is cut off.
  */
 .center-screen {
@@ -31,6 +31,19 @@ body {
 
 .center-card.wide {
     max-width: 800px;
+}
+
+/* ------------------------------------------------------------------ profile photo
+ * Round, fixed size, cropped (not stretched) whatever the original proportions.
+ */
+.profile-photo {
+    width: 96px;
+    height: 96px;
+    flex-shrink: 0;
+    object-fit: cover;
+    border-radius: 50%;
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--bs-light);
 }
 
 /* ------------------------------------------------------------------ password eye toggle */

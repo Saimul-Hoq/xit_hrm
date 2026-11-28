@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /**
  * Employee navigation bar. Links are added as their pages are built
- * (Profile: Step 23, Change password: Step 24, Attendance history: Step 28).
+ * (Change password: Step 24, Attendance history: Step 28).
  *
  * @var App\Core\View $view
  * @var string|null   $userName
@@ -23,6 +23,9 @@ declare(strict_types=1);
             <ul class="navbar-nav me-auto">
                 <li class="nav-item">
                     <a class="nav-link" href="<?= $view->url('/employee/dashboard') ?>">Dashboard</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="<?= $view->url('/employee/profile') ?>">Profile</a>
                 </li>
             </ul>
 

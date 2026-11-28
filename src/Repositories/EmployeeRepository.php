@@ -234,8 +234,9 @@ final class EmployeeRepository
     }
 
     /**
-     * First-login completion: new password + Category B fields + profile_completed_at, in ONE UPDATE.
-     * Works only once (profile_completed_at IS NULL). Returns 1 when saved, 0 otherwise.
+     * First-login completion: new password + Category B fields (+ optional photo) +
+     * profile_completed_at, in ONE UPDATE. Works only once (profile_completed_at IS NULL).
+     * Returns 1 when saved, 0 otherwise.
      */
     public function completeProfile(
         int $id,
@@ -243,19 +244,55 @@ final class EmployeeRepository
         string $phone,
         ?string $secondPhone,
         string $personalEmail,
-        string $nid,
+        ?string $nid,
         string $address,
         string $birthDate,
+        ?string $photoPath,
     ): int {
         $now = $this->clock->nowForDb();
 
         return $this->database->execute(
             'UPDATE employees
                 SET password = ?, phone = ?, second_phone = ?, personal_email = ?, nid = ?,
-                    address = ?, birth_date = ?, profile_completed_at = ?, updated_at = ?
+                    address = ?, birth_date = ?, photo_path = ?, profile_completed_at = ?, updated_at = ?
               WHERE id = ? AND profile_completed_at IS NULL AND deleted_at IS NULL',
             [$passwordHash, $phone, $secondPhone, $personalEmail, $nid,
-             $address, $birthDate, $now, $now, $id]
+             $address, $birthDate, $photoPath, $now, $now, $id]
+        );
+    }
+
+    /**
+     * The employee edits their own Category B fields. Category A columns are not even mentioned,
+     * so no request can change them through here. Returns 1 when saved, 0 if deleted.
+     */
+    public function updateProfile(
+        int $id,
+        string $phone,
+        ?string $secondPhone,
+        string $personalEmail,
+        ?string $nid,
+        string $address,
+        string $birthDate,
+        ?string $photoPath,
+    ): int {
+        return $this->database->execute(
+            'UPDATE employees
+                SET phone = ?, second_phone = ?, personal_email = ?, nid = ?, address = ?,
+                    birth_date = ?, photo_path = ?, updated_at = ?
+              WHERE id = ? AND deleted_at IS NULL',
+            [$phone, $secondPhone, $personalEmail, $nid, $address,
+             $birthDate, $photoPath, $this->clock->nowForDb(), $id]
+        );
+    }
+
+    /**
+     * Sets (or with null: clears) only the photo. Returns 1 when saved, 0 if deleted.
+     */
+    public function updatePhotoPath(int $id, ?string $photoPath): int
+    {
+        return $this->database->execute(
+            'UPDATE employees SET photo_path = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL',
+            [$photoPath, $this->clock->nowForDb(), $id]
         );
     }
 

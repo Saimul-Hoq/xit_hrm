@@ -5,15 +5,21 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Core\Clock;
+use App\Entities\Department;
 use App\Entities\Employee;
 use App\Exceptions\AuthorizationException;
 use App\Exceptions\BusinessRuleException;
 use App\Exceptions\ValidationException;
+use App\Repositories\DepartmentRepository;
 use App\Repositories\EmployeeRepository;
+use Throwable;
 
 /**
- * The employee's own profile.
- * Step 22: first-login completion. Step 23: viewing, editing Category B fields, photo.
+ * The employee's OWN profile: first-login completion, viewing, editing Category B fields,
+ * adding / replacing / removing the photo.
+ *
+ * File + database row are kept in step: a new photo file is deleted again if the UPDATE fails,
+ * and an old photo file is deleted only after the UPDATE succeeded.
  */
 final class ProfileService
 {
@@ -21,23 +27,41 @@ final class ProfileService
 
     public function __construct(
         private readonly EmployeeRepository $employees,
+        private readonly DepartmentRepository $departments,
+        private readonly FileUploadService $uploads,
         private readonly AuthService $auth,
         private readonly Clock $clock,
     ) {
     }
 
     /**
-     * Saves the new password and the Category B fields in ONE update, then renews the session.
+     * @return list<Department>
+     */
+    public function departmentsOf(Employee $employee): array
+    {
+        return $this->departments->findForEmployee($employee->getId());
+    }
+
+    /** "2 MB", for the "upload too large" message. */
+    public function photoSizeLabel(): string
+    {
+        return $this->uploads->maxSizeLabel();
+    }
+
+    /**
+     * New password + Category B fields (+ optional photo), saved in ONE update;
+     * then the session is renewed.
      *
      * @param array{
      *     newPassword: string, phone: string, secondPhone: string|null, personalEmail: string,
-     *     nid: string, birthDate: string, address: string
-     * } $data Output of ProfileValidator
+     *     nid: string|null, birthDate: string, address: string
+     * } $data Output of ProfileValidator::validate()
+     * @param array{error: int, tmpName: string, size: int}|null $photo Request::file('photo')
      *
-     * @throws BusinessRuleException Already completed (e.g. a second tab / double submit)
-     * @throws ValidationException   Same as the temporary password, or birth date out of range
+     * @throws BusinessRuleException Already completed
+     * @throws ValidationException   Same as the temporary password, birth date, or photo problems
      */
-    public function completeProfile(Employee $employee, array $data): void
+    public function completeProfile(Employee $employee, array $data, ?array $photo): void
     {
         if ($employee->isProfileComplete()) {
             throw new BusinessRuleException('Your profile is already complete.');
@@ -53,33 +77,124 @@ final class ProfileService
             $errors['new_password'] = 'Choose a password that is different from your temporary password.';
         }
 
-        // Dates as YYYY-MM-DD strings compare correctly as text.
-        if ($data['birthDate'] >= $this->clock->todayForDb()) {
-            $errors['birth_date'] = 'Birth date must be in the past.';
-        } elseif ($data['birthDate'] < self::EARLIEST_BIRTH_DATE) {
-            $errors['birth_date'] = 'Please enter your real birth date.';
+        $birthDateError = $this->birthDateError($data['birthDate']);
+
+        if ($birthDateError !== null) {
+            $errors['birth_date'] = $birthDateError;
         }
 
         if ($errors !== []) {
-            throw new ValidationException($errors);
+            throw new ValidationException($errors); // no file is written for a form that fails anyway
         }
 
-        $saved = $this->employees->completeProfile(
-            id:            $employee->getId(),
-            passwordHash:  password_hash($data['newPassword'], PASSWORD_DEFAULT),
-            phone:         $data['phone'],
-            secondPhone:   $data['secondPhone'],
-            personalEmail: $data['personalEmail'],
-            nid:           $data['nid'],
-            address:       $data['address'],
-            birthDate:     $data['birthDate'],
-        );
+        // Optional: stored only when one was chosen.
+        $photoName = $this->uploads->hasFile($photo) ? $this->uploads->storePhoto($photo) : null;
+
+        try {
+            $saved = $this->employees->completeProfile(
+                id:            $employee->getId(),
+                passwordHash:  password_hash($data['newPassword'], PASSWORD_DEFAULT),
+                phone:         $data['phone'],
+                secondPhone:   $data['secondPhone'],
+                personalEmail: $data['personalEmail'],
+                nid:           $data['nid'],
+                address:       $data['address'],
+                birthDate:     $data['birthDate'],
+                photoPath:     $photoName,
+            );
+        } catch (Throwable $exception) {
+            $this->uploads->deletePhoto($photoName);
+            throw $exception;
+        }
 
         if ($saved === 0) {
+            $this->uploads->deletePhoto($photoName);
             throw new BusinessRuleException('Your profile was already completed in another tab.');
         }
 
-        // The password changed: new session id + CSRF token (same rule as the admin password change).
+        // The password changed: new session id + CSRF token.
         $this->auth->renewSession();
+    }
+
+    /**
+     * Category B fields; the photo is replaced only when a new one was chosen.
+     *
+     * @param array{
+     *     phone: string, secondPhone: string|null, personalEmail: string,
+     *     nid: string|null, birthDate: string, address: string
+     * } $data Output of ProfileValidator::validateForEdit()
+     * @param array{error: int, tmpName: string, size: int}|null $photo
+     *
+     * @throws ValidationException   Birth date or photo problems
+     * @throws BusinessRuleException The account was deleted meanwhile
+     */
+    public function updateProfile(Employee $employee, array $data, ?array $photo): void
+    {
+        $birthDateError = $this->birthDateError($data['birthDate']);
+
+        if ($birthDateError !== null) {
+            throw new ValidationException(['birth_date' => $birthDateError]);
+        }
+
+        $newPhoto = $this->uploads->hasFile($photo) ? $this->uploads->storePhoto($photo) : null;
+
+        try {
+            $saved = $this->employees->updateProfile(
+                id:            $employee->getId(),
+                phone:         $data['phone'],
+                secondPhone:   $data['secondPhone'],
+                personalEmail: $data['personalEmail'],
+                nid:           $data['nid'],
+                address:       $data['address'],
+                birthDate:     $data['birthDate'],
+                photoPath:     $newPhoto ?? $employee->getPhotoPath(),
+            );
+        } catch (Throwable $exception) {
+            $this->uploads->deletePhoto($newPhoto);
+            throw $exception;
+        }
+
+        if ($saved === 0) {
+            $this->uploads->deletePhoto($newPhoto);
+            throw new BusinessRuleException('Your profile could not be saved.');
+        }
+
+        if ($newPhoto !== null) {
+            $this->uploads->deletePhoto($employee->getPhotoPath()); // the old one, only after success
+        }
+    }
+
+    /**
+     * Clears photo_path first, then deletes the file (only after the row no longer points to it).
+     *
+     * @throws BusinessRuleException No photo, or the account was deleted meanwhile
+     */
+    public function removePhoto(Employee $employee): void
+    {
+        $current = $employee->getPhotoPath();
+
+        if ($current === null) {
+            throw new BusinessRuleException('You have no photo to remove.');
+        }
+
+        if ($this->employees->updatePhotoPath($employee->getId(), null) === 0) {
+            throw new BusinessRuleException('Your photo could not be removed.');
+        }
+
+        $this->uploads->deletePhoto($current);
+    }
+
+    /** YYYY-MM-DD strings compare correctly as text. */
+    private function birthDateError(string $birthDate): ?string
+    {
+        if ($birthDate >= $this->clock->todayForDb()) {
+            return 'Birth date must be in the past.';
+        }
+
+        if ($birthDate < self::EARLIEST_BIRTH_DATE) {
+            return 'Please enter your real birth date.';
+        }
+
+        return null;
     }
 }

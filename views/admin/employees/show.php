@@ -14,6 +14,9 @@ $dash     = '—';
 $text     = static fn (?string $value): string => $value === null || $value === '' ? $dash : $view->e($value);
 $date     = static fn (?DateTimeImmutable $value): string => $value === null ? $dash : $view->e($value->format('j M Y'));
 $dateTime = static fn (?DateTimeImmutable $value): string => $value === null ? $dash : $view->e($value->format('j M Y, g:i A'));
+$photo    = $employee->getPhotoPath() !== null
+    ? $view->url('/admin/employees/photo', ['id' => $employee->getId()])
+    : $view->asset('img/default-avatar.png');
 
 $departmentNames = array_map(static fn (App\Entities\Department $d): string => $d->getName(), $departments);
 $label           = $employee->getEmployeeId() . ' (' . $employee->getName() . ')';
@@ -22,11 +25,14 @@ $label           = $employee->getEmployeeId() . ' (' . $employee->getName() . ')
     <div class="center-card wide">
         <div class="card shadow-sm">
             <div class="card-body p-4">
-                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-                    <div>
-                        <h1 class="h4 mb-1"><?= $view->e($employee->getName()) ?></h1>
-                        <div class="text-secondary">
-                            <?= $view->e($employee->getEmployeeId()) ?> · <?= $view->e($employee->getDesignation()) ?>
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+                    <div class="d-flex align-items-center gap-3">
+                        <img src="<?= $photo ?>" alt="Photo of <?= $view->e($employee->getName()) ?>" class="profile-photo">
+                        <div>
+                            <h1 class="h4 mb-1"><?= $view->e($employee->getName()) ?></h1>
+                            <div class="text-secondary">
+                                <?= $view->e($employee->getEmployeeId()) ?> · <?= $view->e($employee->getDesignation()) ?>
+                            </div>
                         </div>
                     </div>
                     <div>

@@ -7,10 +7,11 @@ namespace App\Core;
 /**
  * Read-only, typed access to the current HTTP request.
  *
- * - Nothing else in the application reads $_GET, $_POST or $_SERVER.
+ * - Nothing else in the application reads $_GET, $_POST, $_FILES or $_SERVER.
  * - path() is whitelist-normalized: anything unexpected becomes null (-> 404).
  * - Values are returned as strings or lists of strings only, never raw arrays.
  * - referer() returns the previous page ONLY if it belongs to this application.
+ * - file() returns an upload reduced to what the server may trust (no client name/type).
  */
 final class Request
 {
@@ -24,6 +25,7 @@ final class Request
     private readonly string $method;
     private readonly ?string $path;
     private readonly bool $https;
+    private readonly int $contentLength;
 
     /** @var array{path: string, query: array<string, string|list<string>>}|null */
     private readonly ?array $referer;
@@ -33,22 +35,25 @@ final class Request
      * @param array<string, mixed> $query    Usually $_GET
      * @param array<string, mixed> $body     Usually $_POST
      * @param string               $basePath Already normalized by Url (e.g. "" or "/hrm/public")
+     * @param array<string, mixed> $files    Usually $_FILES
      */
     public function __construct(
         array $server,
         private readonly array $query,
         private readonly array $body,
         string $basePath,
+        private readonly array $files = [],
     ) {
-        $this->method  = self::normalizeMethod($server['REQUEST_METHOD'] ?? 'GET');
-        $this->path    = self::normalizePath($server['REQUEST_URI'] ?? '/', $basePath);
-        $this->https   = self::detectHttps($server);
-        $this->referer = self::normalizeReferer($server, $basePath);
+        $this->method        = self::normalizeMethod($server['REQUEST_METHOD'] ?? 'GET');
+        $this->path          = self::normalizePath($server['REQUEST_URI'] ?? '/', $basePath);
+        $this->https         = self::detectHttps($server);
+        $this->referer       = self::normalizeReferer($server, $basePath);
+        $this->contentLength = self::normalizeContentLength($server['CONTENT_LENGTH'] ?? '0');
     }
 
     public static function fromGlobals(string $basePath): self
     {
-        return new self($_SERVER, $_GET, $_POST, $basePath);
+        return new self($_SERVER, $_GET, $_POST, $basePath, $_FILES);
     }
 
     /**
@@ -134,6 +139,37 @@ final class Request
     public function allInput(): array
     {
         return self::plainValues($this->body);
+    }
+
+    /**
+     * One uploaded file field, reduced to what the server may trust.
+     * The client's file name and Content-Type are deliberately NOT returned.
+     * Null when the field is absent or is an array upload (name="photo[]").
+     *
+     * @return array{error: int, tmpName: string, size: int}|null
+     */
+    public function file(string $field): ?array
+    {
+        $file = $this->files[$field] ?? null;
+
+        if (!is_array($file) || !isset($file['error'], $file['tmp_name'], $file['size']) || is_array($file['error'])) {
+            return null;
+        }
+
+        return [
+            'error'   => (int) $file['error'],
+            'tmpName' => (string) $file['tmp_name'],
+            'size'    => (int) $file['size'],
+        ];
+    }
+
+    /**
+     * The request body size the client announced. Used to detect a POST that PHP emptied
+     * because it exceeded post_max_size ($_POST and $_FILES are then both []).
+     */
+    public function contentLength(): int
+    {
+        return $this->contentLength;
     }
 
     private static function normalizeMethod(mixed $raw): string
@@ -244,6 +280,14 @@ final class Request
         }
 
         return (string) ($server['SERVER_PORT'] ?? '') === '443';
+    }
+
+    /**
+     * CONTENT_LENGTH as a non-negative int; anything malformed counts as 0.
+     */
+    private static function normalizeContentLength(mixed $raw): int
+    {
+        return is_string($raw) && ctype_digit($raw) ? (int) $raw : 0;
     }
 
     /**

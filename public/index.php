@@ -17,6 +17,7 @@ use App\Controllers\Admin\AdminAuthController;
 use App\Controllers\Admin\AdminDashboardController;
 use App\Controllers\Admin\AdminEmployeeController;
 use App\Controllers\Employee\EmployeeDashboardController;
+use App\Controllers\Employee\PhotoController;
 use App\Controllers\Employee\ProfileController;
 use App\Controllers\Public\EmployeeAuthController;
 use App\Controllers\Public\LandingController;
@@ -40,6 +41,7 @@ use App\Repositories\EmployeeRepository;
 use App\Services\AdminAccountService;
 use App\Services\AuthService;
 use App\Services\EmployeeService;
+use App\Services\FileUploadService;
 use App\Services\ProfileService;
 use App\Validators\EmployeeCreateValidator;
 use App\Validators\LoginValidator;
@@ -111,8 +113,14 @@ $factories = [
         $resolve(DepartmentRepository::class),
         $database,
     ),
+    FileUploadService::class => static fn (Closure $resolve): object => new FileUploadService(
+        $projectRoot . '/storage/uploads/photos',
+        $config->get('app.upload.max_bytes'),
+    ),
     ProfileService::class => static fn (Closure $resolve): object => new ProfileService(
         $resolve(EmployeeRepository::class),
+        $resolve(DepartmentRepository::class),
+        $resolve(FileUploadService::class),
         $resolve(AuthService::class),
         $clock,
     ),
@@ -190,6 +198,11 @@ $factories = [
         $csrf,
         $session,
         $url,
+    ),
+    PhotoController::class => static fn (Closure $resolve): object => new PhotoController(
+        $resolve(AuthService::class),
+        $resolve(EmployeeService::class),
+        $resolve(FileUploadService::class),
     ),
 ];
 

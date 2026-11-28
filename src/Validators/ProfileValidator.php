@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace App\Validators;
 
 /**
- * First-login profile completion: new password (twice) + Category B fields. Format only.
- * "Different from the temporary password" and "birth date in the past" need the database / Clock,
- * so ProfileService checks those.
+ * The employee's own profile form, in two modes:
  *
- * Step 23 adds the photo; the profile edit form (Step 23) reuses the field rules.
+ *   validate()          first-login completion: new password (twice) + Category B fields
+ *   validateForEdit()   later edits: Category B fields only (no password here)
+ *
+ * In BOTH modes the photo and the NID are optional. The photo itself is checked by
+ * FileUploadService. "Different from the temporary password" and "birth date in the past"
+ * are checked by ProfileService.
  */
 final class ProfileValidator extends Validator
 {
@@ -19,30 +22,51 @@ final class ProfileValidator extends Validator
     /** Bangladeshi NID: 10 (smart card), 13 or 17 (old) digits. */
     public const NID_PATTERN = '/^(?:\d{10}|\d{13}|\d{17})$/';
 
+    private bool $forEdit = false;
+
     /**
      * @param array<string, string|list<string>> $input
      * @return array{
-     *     newPassword: string, phone: string, secondPhone: string|null, personalEmail: string,
-     *     nid: string, birthDate: string, address: string
+     *     phone: string, secondPhone: string|null, personalEmail: string,
+     *     nid: string|null, birthDate: string, address: string
      * }
+     */
+    public function validateForEdit(array $input): array
+    {
+        $this->forEdit = true;
+
+        try {
+            return $this->validate($input);
+        } finally {
+            $this->forEdit = false;
+        }
+    }
+
+    /**
+     * @param array<string, string|list<string>> $input
+     * @return array<string, mixed> Completion mode adds 'newPassword'
      */
     protected function rules(array $input): array
     {
-        // ---- password
-        $newPassword  = $this->raw($input, 'new_password');
-        $confirmation = $this->raw($input, 'new_password_confirmation');
+        $clean = [];
 
-        $this->newPassword('new_password', $newPassword, 'New password');
+        if (!$this->forEdit) {
+            $newPassword  = $this->raw($input, 'new_password');
+            $confirmation = $this->raw($input, 'new_password_confirmation');
 
-        if (
-            $this->required('new_password_confirmation', $confirmation, 'Password confirmation')
-            && !$this->hasError('new_password')
-            && !hash_equals($newPassword, $confirmation)
-        ) {
-            $this->addError('new_password_confirmation', 'The two passwords do not match.');
+            $this->newPassword('new_password', $newPassword, 'New password');
+
+            if (
+                $this->required('new_password_confirmation', $confirmation, 'Password confirmation')
+                && !$this->hasError('new_password')
+                && !hash_equals($newPassword, $confirmation)
+            ) {
+                $this->addError('new_password_confirmation', 'The two passwords do not match.');
+            }
+
+            $clean['newPassword'] = $newPassword;
         }
 
-        // ---- personal details
         $phone         = $this->phoneText($input, 'phone');
         $secondPhone   = $this->phoneText($input, 'second_phone');
         $personalEmail = mb_strtolower($this->text($input, 'personal_email'));
@@ -60,7 +84,8 @@ final class ProfileValidator extends Validator
         $this->email('personal_email', $personalEmail, 'Personal email');
         $this->maxLength('personal_email', $personalEmail, 255, 'Personal email');
 
-        if ($this->required('nid', $nid, 'NID') && preg_match(self::NID_PATTERN, $nid) !== 1) {
+        // Optional: only checked when something was typed.
+        if ($nid !== '' && preg_match(self::NID_PATTERN, $nid) !== 1) {
             $this->addError('nid', 'NID must be 10, 13 or 17 digits.');
         }
 
@@ -70,12 +95,11 @@ final class ProfileValidator extends Validator
         $this->required('address', $address, 'Address');
         $this->maxLength('address', $address, 255, 'Address');
 
-        return [
-            'newPassword'   => $newPassword,
+        return $clean + [
             'phone'         => $phone,
             'secondPhone'   => $secondPhone === '' ? null : $secondPhone,
             'personalEmail' => $personalEmail,
-            'nid'           => $nid,
+            'nid'           => $nid === '' ? null : $nid,
             'birthDate'     => $birthDate,
             'address'       => $address,
         ];

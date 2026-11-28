@@ -6,6 +6,7 @@ use App\Controllers\Admin\AdminAccountController;
 use App\Controllers\Admin\AdminAuthController;
 use App\Controllers\Admin\AdminDashboardController;
 use App\Controllers\Admin\AdminEmployeeController;
+use App\Controllers\Employee\PhotoController;
 use App\Core\Router;
 use App\Middleware\AdminMiddleware;
 
@@ -30,5 +31,6 @@ return static function (Router $router): void {
         $router->post('/admin/employees/edit', AdminEmployeeController::class, 'update');
         $router->post('/admin/employees/status', AdminEmployeeController::class, 'changeStatus');
         $router->post('/admin/employees/delete', AdminEmployeeController::class, 'destroy');
+        $router->get('/admin/employees/photo', PhotoController::class, 'forAdmin');
     });
 };
