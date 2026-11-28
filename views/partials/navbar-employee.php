@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /**
  * Employee navigation bar. Links are added as their pages are built
- * (Change password: Step 24, Attendance history: Step 28).
+ * (Attendance history: Step 28).
  *
  * @var App\Core\View $view
  * @var string|null   $userName
@@ -35,6 +35,9 @@ declare(strict_types=1);
                         <span class="navbar-text me-md-3"><?= $view->e($userName) ?></span>
                     </li>
                 <?php endif; ?>
+                <li class="nav-item">
+                    <a class="nav-link me-md-2" href="<?= $view->url('/employee/password') ?>">Change password</a>
+                </li>
                 <li class="nav-item">
                     <form method="post" action="<?= $view->url('/employee/logout') ?>" class="d-flex py-2 py-md-0">
                         <?= $view->csrfField() ?>

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Controllers\Employee\EmployeeDashboardController;
+use App\Controllers\Employee\PasswordController;
 use App\Controllers\Employee\PhotoController;
 use App\Controllers\Employee\ProfileController;
 use App\Controllers\Public\EmployeeAuthController;
@@ -32,6 +33,9 @@ return static function (Router $router): void {
             $router->post('/employee/profile/photo/remove', ProfileController::class, 'removePhoto');
 
             $router->get('/employee/photo', PhotoController::class, 'own');
+
+            $router->get('/employee/password', PasswordController::class, 'show');
+            $router->post('/employee/password', PasswordController::class, 'change');
         });
     });
 };

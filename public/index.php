@@ -17,6 +17,7 @@ use App\Controllers\Admin\AdminAuthController;
 use App\Controllers\Admin\AdminDashboardController;
 use App\Controllers\Admin\AdminEmployeeController;
 use App\Controllers\Employee\EmployeeDashboardController;
+use App\Controllers\Employee\PasswordController;
 use App\Controllers\Employee\PhotoController;
 use App\Controllers\Employee\ProfileController;
 use App\Controllers\Public\EmployeeAuthController;
@@ -203,6 +204,15 @@ $factories = [
         $resolve(AuthService::class),
         $resolve(EmployeeService::class),
         $resolve(FileUploadService::class),
+    ),
+    PasswordController::class => static fn (Closure $resolve): object => new PasswordController(
+        $resolve(AuthService::class),
+        $resolve(ProfileService::class),
+        $resolve(PasswordChangeValidator::class),
+        $view,
+        $csrf,
+        $session,
+        $url,
     ),
 ];
 

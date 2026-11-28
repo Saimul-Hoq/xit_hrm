@@ -15,8 +15,8 @@ use App\Repositories\EmployeeRepository;
 use Throwable;
 
 /**
- * The employee's OWN profile: first-login completion, viewing, editing Category B fields,
- * adding / replacing / removing the photo.
+ * The employee's OWN account and profile: first-login completion, viewing, editing Category B
+ * fields, adding / replacing / removing the photo, changing the password.
  *
  * File + database row are kept in step: a new photo file is deleted again if the UPDATE fails,
  * and an old photo file is deleted only after the UPDATE succeeded.
@@ -67,8 +67,7 @@ final class ProfileService
             throw new BusinessRuleException('Your profile is already complete.');
         }
 
-        $currentHash = $this->employees->findPasswordHash($employee->getId())
-            ?? throw new AuthorizationException("Employee {$employee->getId()} has no row.");
+        $currentHash = $this->currentHash($employee);
 
         $errors = [];
 
@@ -182,6 +181,41 @@ final class ProfileService
         }
 
         $this->uploads->deletePhoto($current);
+    }
+
+    /**
+     * Same rules as the admin's password change (AdminAccountService):
+     * verify the current password, store the new hash, renew the session.
+     * Format rules (length, match, different from current) were already checked by PasswordChangeValidator.
+     *
+     * @throws ValidationException   The current password is wrong
+     * @throws BusinessRuleException The account was deleted meanwhile
+     */
+    public function changePassword(
+        Employee $employee,
+        #[\SensitiveParameter] string $currentPassword,
+        #[\SensitiveParameter] string $newPassword,
+    ): void {
+        if (!password_verify($currentPassword, $this->currentHash($employee))) {
+            throw new ValidationException(['current_password' => 'The current password is incorrect.']);
+        }
+
+        $saved = $this->employees->updatePassword($employee->getId(), password_hash($newPassword, PASSWORD_DEFAULT));
+
+        if ($saved === 0) {
+            throw new BusinessRuleException('Your password could not be changed.');
+        }
+
+        // New session id + CSRF token: a copied session cookie stops working here.
+        $this->auth->renewSession();
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private function currentHash(Employee $employee): string
+    {
+        return $this->employees->findPasswordHash($employee->getId())
+            ?? throw new AuthorizationException("Employee {$employee->getId()} has no row.");
     }
 
     /** YYYY-MM-DD strings compare correctly as text. */
