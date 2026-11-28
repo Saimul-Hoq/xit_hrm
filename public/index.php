@@ -16,6 +16,9 @@ use App\Controllers\Admin\AdminAccountController;
 use App\Controllers\Admin\AdminAuthController;
 use App\Controllers\Admin\AdminDashboardController;
 use App\Controllers\Admin\AdminEmployeeController;
+use App\Controllers\Employee\EmployeeDashboardController;
+use App\Controllers\Public\EmployeeAuthController;
+use App\Controllers\Public\LandingController;
 use App\Core\Clock;
 use App\Core\Config;
 use App\Core\Csrf;
@@ -27,6 +30,7 @@ use App\Core\Session;
 use App\Core\Url;
 use App\Core\View;
 use App\Middleware\AdminMiddleware;
+use App\Middleware\EmployeeMiddleware;
 use App\Middleware\GuestMiddleware;
 use App\Repositories\AdminRepository;
 use App\Repositories\DepartmentRepository;
@@ -90,6 +94,7 @@ $factories = [
     // Services
     AuthService::class => static fn (Closure $resolve): object => new AuthService(
         $resolve(AdminRepository::class),
+        $resolve(EmployeeRepository::class),
         $session,
         $csrf,
     ),
@@ -109,8 +114,23 @@ $factories = [
     EmployeeCreateValidator::class => static fn (Closure $resolve): object => new EmployeeCreateValidator(),
 
     // Middleware
-    GuestMiddleware::class => static fn (Closure $resolve): object => new GuestMiddleware($resolve(AuthService::class)),
-    AdminMiddleware::class => static fn (Closure $resolve): object => new AdminMiddleware($resolve(AuthService::class)),
+    GuestMiddleware::class    => static fn (Closure $resolve): object => new GuestMiddleware($resolve(AuthService::class)),
+    AdminMiddleware::class    => static fn (Closure $resolve): object => new AdminMiddleware($resolve(AuthService::class)),
+    EmployeeMiddleware::class => static fn (Closure $resolve): object => new EmployeeMiddleware($resolve(AuthService::class)),
+
+    // Controllers: public
+    LandingController::class => static fn (Closure $resolve): object => new LandingController(
+        $resolve(AuthService::class),
+        $view,
+    ),
+    EmployeeAuthController::class => static fn (Closure $resolve): object => new EmployeeAuthController(
+        $resolve(AuthService::class),
+        $resolve(LoginValidator::class),
+        $view,
+        $csrf,
+        $session,
+        $url,
+    ),
 
     // Controllers: admin
     AdminAuthController::class => static fn (Closure $resolve): object => new AdminAuthController(
@@ -144,6 +164,12 @@ $factories = [
         $session,
         $url,
         $clock,
+    ),
+
+    // Controllers: employee
+    EmployeeDashboardController::class => static fn (Closure $resolve): object => new EmployeeDashboardController(
+        $resolve(AuthService::class),
+        $view,
     ),
 ];
 

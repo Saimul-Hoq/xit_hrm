@@ -5,34 +5,59 @@ declare(strict_types=1);
 namespace App\Validators;
 
 /**
- * Admin login form: email + password (format only; AuthService checks them against the database).
+ * Login forms, in two modes:
  *
- * Employee login (Step 21) is identified by employee code instead of email;
- * its rules are added to this class in that step.
+ *   validate()               admin:    email + password
+ *   validateEmployeeLogin()  employee: employee_id (hidden field from the login link) + password
+ *
+ * Login passwords are only checked for presence and a sane length: the length rules for
+ * NEW passwords must not lock out a password that was valid when it was set.
  */
 final class LoginValidator extends Validator
 {
-    private const MAX_EMAIL_LENGTH = 255;
-
-    /** Long enough for any real password, short enough to refuse absurd input. */
-    private const MAX_PASSWORD_LENGTH = 255;
+    private bool $employeeMode = false;
 
     /**
      * @param array<string, string|list<string>> $input
-     * @return array{email: string, password: string}
+     * @return array{employeeId: string, password: string}
+     */
+    public function validateEmployeeLogin(array $input): array
+    {
+        $this->employeeMode = true;
+
+        try {
+            return $this->validate($input);
+        } finally {
+            $this->employeeMode = false;
+        }
+    }
+
+    /**
+     * @param array<string, string|list<string>> $input
+     * @return array<string, string>
      */
     protected function rules(array $input): array
     {
-        // Emails are compared case-insensitively anyway; lower-case keeps them tidy.
-        $email    = mb_strtolower($this->text($input, 'email'));
-        $password = $this->raw($input, 'password'); // never trimmed
+        $password = $this->raw($input, 'password');
+
+        $this->required('password', $password, 'Password');
+        $this->maxLength('password', $password, 255, 'Password');
+
+        if ($this->employeeMode) {
+            $employeeId = strtoupper($this->text($input, 'employee_id'));
+
+            if ($this->required('employee_id', $employeeId, 'Employee ID')) {
+                $this->employeeId('employee_id', $employeeId, 'Employee ID');
+            }
+
+            return ['employeeId' => $employeeId, 'password' => $password];
+        }
+
+        $email = mb_strtolower($this->text($input, 'email'));
 
         $this->required('email', $email, 'Email');
         $this->email('email', $email, 'Email');
-        $this->maxLength('email', $email, self::MAX_EMAIL_LENGTH, 'Email');
-
-        $this->required('password', $password, 'Password');
-        $this->maxLength('password', $password, self::MAX_PASSWORD_LENGTH, 'Password');
+        $this->maxLength('email', $email, 255, 'Email');
 
         return ['email' => $email, 'password' => $password];
     }

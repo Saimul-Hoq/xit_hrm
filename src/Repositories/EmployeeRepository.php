@@ -18,6 +18,8 @@ use InvalidArgumentException;
  * employees; login and the landing page must not). The list methods follow the filter's
  * "show deleted" flag. Write methods never touch a deleted employee (WHERE deleted_at IS NULL)
  * and return the number of changed rows, so callers can detect "nothing changed".
+ *
+ * The password hash is NEVER part of an Employee; it is returned separately where needed.
  */
 final class EmployeeRepository
 {
@@ -56,6 +58,49 @@ final class EmployeeRepository
         );
 
         return $row === null ? null : Employee::fromArray($row, $this->clock);
+    }
+
+    /**
+     * For login only: the employee AND their password hash, in one query. Includes soft-deleted
+     * (AuthService decides who may log in).
+     *
+     * @return array{employee: Employee, passwordHash: string}|null
+     */
+    public function findCredentialsByEmployeeId(string $employeeId): ?array
+    {
+        $row = $this->database->fetchOne(
+            'SELECT ' . self::COLUMNS . ', password FROM employees WHERE employee_id = ? LIMIT 1',
+            [$employeeId]
+        );
+
+        if ($row === null) {
+            return null;
+        }
+
+        return [
+            'employee'     => Employee::fromArray($row, $this->clock),
+            'passwordHash' => (string) $row['password'],
+        ];
+    }
+
+    /**
+     * Landing page: active, non-deleted employees, optionally filtered by name, sorted by name.
+     *
+     * @return list<Employee>
+     */
+    public function findActiveByName(string $search): array
+    {
+        $sql    = 'SELECT ' . self::COLUMNS . ' FROM employees WHERE status = ? AND deleted_at IS NULL';
+        $params = [EmployeeStatus::Active->value];
+
+        if ($search !== '') {
+            $sql     .= ' AND name LIKE ?';
+            $params[] = '%' . addcslashes($search, '\\%_') . '%';
+        }
+
+        $rows = $this->database->fetchAll($sql . ' ORDER BY name, id', $params);
+
+        return array_map(fn (array $row): Employee => Employee::fromArray($row, $this->clock), $rows);
     }
 
     /**
@@ -186,6 +231,17 @@ final class EmployeeRepository
         return $this->database->execute(
             'UPDATE employees SET status = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL',
             [$status->value, $this->clock->nowForDb(), $id]
+        );
+    }
+
+    /**
+     * Stores a new password hash (rehash on login; later: first-login and password change).
+     */
+    public function updatePassword(int $id, string $passwordHash): int
+    {
+        return $this->database->execute(
+            'UPDATE employees SET password = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL',
+            [$passwordHash, $this->clock->nowForDb(), $id]
         );
     }
 

@@ -121,7 +121,7 @@ $label           = $employee->getEmployeeId() . ' (' . $employee->getName() . ')
                     <?php endif; ?>
                 <?php endif; ?>
 
-                <a href="<?= $view->url('/admin/dashboard') ?>" class="btn btn-link ms-auto">Back to list</a>
+                <a href="<?= $view->url('/admin/dashboard') ?>" class="btn btn-outline-secondary ms-auto">Back to list</a>
             </div>
         </div>
     </div>
