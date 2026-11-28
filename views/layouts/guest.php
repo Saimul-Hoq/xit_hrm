@@ -26,5 +26,6 @@ declare(strict_types=1);
     </main>
 
     <script src="<?= $view->asset('js/bootstrap.bundle.min.js') ?>"></script>
+    <script src="<?= $view->asset('js/app.js') ?>"></script>
 </body>
 </html>

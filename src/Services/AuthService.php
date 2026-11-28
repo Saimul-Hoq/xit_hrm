@@ -8,6 +8,7 @@ use App\Core\Csrf;
 use App\Core\Session;
 use App\Entities\Admin;
 use App\Enums\Role;
+use App\Exceptions\AuthorizationException;
 use App\Repositories\AdminRepository;
 
 /**
@@ -123,6 +124,26 @@ final class AuthService
     }
 
     /**
+     * For admin controllers: the logged-in admin, or a 403.
+     * AdminMiddleware already guarantees one; this only catches wiring mistakes.
+     */
+    public function requireAdmin(): Admin
+    {
+        return $this->currentAdmin()
+            ?? throw new AuthorizationException('Admin-only action reached without a logged-in admin.');
+    }
+
+    /**
+     * New session ID + new CSRF token, keeping the user logged in.
+     * Used after login and after a password change.
+     */
+    public function renewSession(): void
+    {
+        $this->session->regenerate(); // defeats session fixation / invalidates a stolen ID
+        $this->csrf->rotate();
+    }
+
+    /**
      * Full logout, then a fresh empty session (so a flash message can still be shown).
      */
     public function logout(): void
@@ -136,8 +157,7 @@ final class AuthService
 
     private function beginAuthenticatedSession(Role $role, int $id): void
     {
-        $this->session->regenerate(); // new session ID: defeats session fixation
-        $this->csrf->rotate();        // new CSRF token for the new privilege level
+        $this->renewSession();
         $this->session->set(self::SESSION_ROLE_KEY, $role->value);
         $this->session->set(self::SESSION_ID_KEY, $id);
     }

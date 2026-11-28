@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 /**
  * Layout for logged-in pages (admin and employee).
- * The controller chooses the navigation bar by passing 'navbar' => 'navbar-admin' or 'navbar-employee'
- * (those partials arrive in Steps 15 and 21; until then no navbar is shown).
+ * The controller chooses the navigation bar by passing 'navbar' => 'navbar-admin' or 'navbar-employee',
+ * and the logged-in person's name as 'userName'.
  *
  * @var App\Core\View $view
  * @var string        $title
- * @var string        $content  Already-rendered HTML of the page (printed raw on purpose)
- * @var string|null   $navbar   Partial name, optional
+ * @var string        $content   Already-rendered HTML of the page (printed raw on purpose)
+ * @var string|null   $navbar    Partial name, optional
+ * @var string|null   $userName  Shown in the navbar, optional
  */
 ?>
 <!DOCTYPE html>
@@ -24,7 +25,7 @@ declare(strict_types=1);
 </head>
 <body class="bg-light">
     <?php if (isset($navbar) && is_string($navbar)): ?>
-        <?= $view->partial($navbar) ?>
+        <?= $view->partial($navbar, ['userName' => isset($userName) && is_string($userName) ? $userName : null]) ?>
     <?php endif; ?>
 
     <main class="container py-4">
@@ -33,5 +34,6 @@ declare(strict_types=1);
     </main>
 
     <script src="<?= $view->asset('js/bootstrap.bundle.min.js') ?>"></script>
+    <script src="<?= $view->asset('js/app.js') ?>"></script>
 </body>
 </html>

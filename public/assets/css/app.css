@@ -7,8 +7,70 @@ body {
     min-height: 100vh;
 }
 
-/* Narrow centred card for login and other guest pages. */
+/*
+ * Full-height area that centres its content horizontally AND vertically.
+ * --screen-offset = vertical space already used around <main>:
+ *   guest layout: 6rem (py-5 padding)
+ *   app layout:   7rem (navbar + py-4 padding)  → add the "in-app" class
+ */
+.auth-screen {
+    --screen-offset: 6rem;
+    min-height: calc(100vh - var(--screen-offset));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.auth-screen.in-app {
+    --screen-offset: 7rem;
+}
+
+/* Narrow centred card for login, password and other single-form pages. */
 .auth-card {
+    width: 100%;
     max-width: 420px;
     margin-inline: auto;
+}
+
+/* ------------------------------------------------------------------
+ * Password field with the show/hide (eye) button inside, on the right
+ * ------------------------------------------------------------------ */
+.password-field {
+    position: relative;
+}
+
+/* Keep typed text from running underneath the eye button. */
+.password-field .form-control {
+    padding-right: 2.75rem;
+}
+
+/* Bootstrap's red "!" icon would sit under the eye: hide it here (the red border and message remain). */
+.password-field .form-control.is-invalid {
+    background-image: none;
+}
+
+.password-toggle {
+    position: absolute;
+    top: 50%;
+    right: 0.5rem;
+    transform: translateY(-50%);
+    display: flex;
+    align-items: center;
+    padding: 0.25rem;
+    border: 0;
+    border-radius: var(--bs-border-radius-sm);
+    background: transparent;
+    color: var(--bs-secondary-color);
+    line-height: 1;
+    cursor: pointer;
+}
+
+.password-toggle:hover {
+    color: var(--bs-body-color);
+}
+
+/* Visible focus for keyboard users (Tab), without a permanent border. */
+.password-toggle:focus-visible {
+    outline: 2px solid var(--bs-primary);
+    outline-offset: 2px;
 }

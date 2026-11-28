@@ -12,6 +12,9 @@ declare(strict_types=1);
  *   5. router: load routes, dispatch, inside ErrorHandler's safety net
  */
 
+use App\Controllers\Admin\AdminAccountController;
+use App\Controllers\Admin\AdminAuthController;
+use App\Controllers\Admin\AdminDashboardController;
 use App\Core\Clock;
 use App\Core\Config;
 use App\Core\Csrf;
@@ -25,8 +28,10 @@ use App\Core\View;
 use App\Middleware\AdminMiddleware;
 use App\Middleware\GuestMiddleware;
 use App\Repositories\AdminRepository;
+use App\Services\AdminAccountService;
 use App\Services\AuthService;
 use App\Validators\LoginValidator;
+use App\Validators\PasswordChangeValidator;
 
 $projectRoot = dirname(__DIR__);
 
@@ -81,15 +86,41 @@ $factories = [
         $session,
         $csrf,
     ),
+    AdminAccountService::class => static fn (Closure $resolve): object => new AdminAccountService(
+        $resolve(AdminRepository::class),
+        $resolve(AuthService::class),
+    ),
 
     // Validators
-    LoginValidator::class => static fn (Closure $resolve): object => new LoginValidator(),
+    LoginValidator::class          => static fn (Closure $resolve): object => new LoginValidator(),
+    PasswordChangeValidator::class => static fn (Closure $resolve): object => new PasswordChangeValidator(),
 
     // Middleware
     GuestMiddleware::class => static fn (Closure $resolve): object => new GuestMiddleware($resolve(AuthService::class)),
     AdminMiddleware::class => static fn (Closure $resolve): object => new AdminMiddleware($resolve(AuthService::class)),
 
-    // Controllers: from Step 15
+    // Controllers: admin
+    AdminAuthController::class => static fn (Closure $resolve): object => new AdminAuthController(
+        $resolve(AuthService::class),
+        $resolve(LoginValidator::class),
+        $view,
+        $csrf,
+        $session,
+        $url,
+    ),
+    AdminDashboardController::class => static fn (Closure $resolve): object => new AdminDashboardController(
+        $resolve(AuthService::class),
+        $view,
+    ),
+    AdminAccountController::class => static fn (Closure $resolve): object => new AdminAccountController(
+        $resolve(AuthService::class),
+        $resolve(AdminAccountService::class),
+        $resolve(PasswordChangeValidator::class),
+        $view,
+        $csrf,
+        $session,
+        $url,
+    ),
 ];
 
 /** @var array<string, object> $instances Objects already built during this request. */

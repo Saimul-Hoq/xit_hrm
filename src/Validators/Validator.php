@@ -19,6 +19,12 @@ use DateTimeImmutable;
  */
 abstract class Validator
 {
+    /** Minimum length for any password that is SET (not for login). */
+    public const PASSWORD_MIN_LENGTH = 8;
+
+    /** bcrypt uses only the first 72 bytes of a password; longer ones are refused, not silently cut. */
+    public const PASSWORD_MAX_BYTES = 72;
+
     /** @var array<string, string> Field => user-facing message */
     private array $errors = [];
 
@@ -91,6 +97,20 @@ abstract class Validator
         return true;
     }
 
+    protected function minLength(string $field, string $value, int $min, string $label): bool
+    {
+        if ($this->hasError($field) || $value === '') {
+            return !$this->hasError($field);
+        }
+
+        if (mb_strlen($value) < $min) {
+            $this->addError($field, "{$label} must be at least {$min} characters.");
+            return false;
+        }
+
+        return true;
+    }
+
     protected function maxLength(string $field, string $value, int $max, string $label): bool
     {
         if ($this->hasError($field)) {
@@ -132,6 +152,33 @@ abstract class Validator
 
         if ($parsed === false || $parsed->format('Y-m-d') !== $value) {
             $this->addError($field, "{$label} must be a valid date (YYYY-MM-DD).");
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Rules for any password being SET: required, at least 8 characters,
+     * at most 72 bytes (bcrypt's real limit), no null characters.
+     */
+    protected function newPassword(string $field, string $value, string $label): bool
+    {
+        if (!$this->required($field, $value, $label)) {
+            return false;
+        }
+
+        if (!$this->minLength($field, $value, self::PASSWORD_MIN_LENGTH, $label)) {
+            return false;
+        }
+
+        if (strlen($value) > self::PASSWORD_MAX_BYTES) {
+            $this->addError($field, "{$label} is too long (at most " . self::PASSWORD_MAX_BYTES . ' bytes; non-English letters count as several).');
+            return false;
+        }
+
+        if (str_contains($value, "\0")) {
+            $this->addError($field, "{$label} contains an invalid character.");
             return false;
         }
 

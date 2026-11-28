@@ -4,15 +4,17 @@ declare(strict_types=1);
 
 namespace App\Core;
 
+use App\Exceptions\BusinessRuleException;
+
 /**
  * Cross-Site Request Forgery protection (synchronizer token pattern).
  *
  * - One random token per session, stored in the Session.
  * - Every POST form carries it in a hidden field named Csrf::FIELD_NAME.
- * - Controllers check the submitted value with isValid() before doing anything.
+ * - Controllers start every POST action with assertValid().
  * - rotate() after login (privilege change); logout destroys the session and the token with it.
  *
- * The HTML for the hidden field is produced by View (Step 10), not here.
+ * The HTML for the hidden field is produced by View, not here.
  */
 final class Csrf
 {
@@ -56,6 +58,20 @@ final class Csrf
 
         // Constant-time comparison: no timing leak.
         return hash_equals($expected, $submitted);
+    }
+
+    /**
+     * First line of every POST action.
+     *
+     * A failure usually means the page was open so long that the session expired,
+     * so the user is sent back with a friendly message (via ErrorHandler) instead of a 403.
+     * Nothing else of the action runs either way.
+     */
+    public function assertValid(?string $submitted): void
+    {
+        if (!$this->isValid($submitted)) {
+            throw new BusinessRuleException('Your form has expired. Please try again.');
+        }
     }
 
     /**

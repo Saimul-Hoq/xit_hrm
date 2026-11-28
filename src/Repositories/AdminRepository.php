@@ -11,8 +11,8 @@ use App\Entities\Admin;
 /**
  * All SQL for the `admins` table. Prepared statements only.
  *
- * The password hash is never part of the Admin entity:
- * only findCredentialsByEmail() returns it, separately, for AuthService.
+ * The password hash is never part of the Admin entity: only findCredentialsByEmail()
+ * and findPasswordHash() return it, separately, to the services that verify passwords.
  */
 final class AdminRepository
 {
@@ -61,7 +61,17 @@ final class AdminRepository
     }
 
     /**
-     * Stores a new password hash (login rehash in Step 14, password change in Step 16).
+     * The stored hash of one admin, for verifying the current password before a change.
+     */
+    public function findPasswordHash(int $id): ?string
+    {
+        $row = $this->database->fetchOne('SELECT password FROM admins WHERE id = ?', [$id]);
+
+        return $row === null ? null : (string) $row['password'];
+    }
+
+    /**
+     * Stores a new password hash (login rehash, password change).
      * updated_at comes from PHP's Clock, never from SQL NOW().
      */
     public function updatePassword(int $id, string $passwordHash): void
