@@ -12,7 +12,7 @@ use App\Entities\AttendanceRecord;
  * All SQL for `attendance_records`. Prepared statements only.
  * Times are passed in as "Y-m-d H:i:s" strings from Clock (never SQL NOW()).
  *
- * Steps 25–27: employee dashboard + admin daily list. Steps 28–29 add history and edits.
+ * Steps 25–28: employee dashboard, admin daily list, histories. Step 29 adds the admin's edits.
  */
 final class AttendanceRepository
 {
@@ -71,6 +71,37 @@ final class AttendanceRepository
         }
 
         return $byEmployee;
+    }
+
+    /**
+     * How many attendance days one employee has (for the history pagination).
+     */
+    public function countForEmployee(int $employeeId): int
+    {
+        $row = $this->database->fetchOne(
+            'SELECT COUNT(*) AS total FROM attendance_records WHERE employee_id = ?',
+            [$employeeId]
+        );
+
+        return (int) ($row['total'] ?? 0);
+    }
+
+    /**
+     * One page of an employee's history, newest day first.
+     *
+     * @return list<AttendanceRecord>
+     */
+    public function findForEmployeePage(int $employeeId, int $limit, int $offset): array
+    {
+        $rows = $this->database->fetchAll(
+            'SELECT ' . self::COLUMNS . ' FROM attendance_records
+              WHERE employee_id = ?
+              ORDER BY attendance_date DESC, id DESC
+              LIMIT ? OFFSET ?',
+            [$employeeId, $limit, $offset]
+        );
+
+        return array_map(fn (array $row): AttendanceRecord => AttendanceRecord::fromArray($row, $this->clock), $rows);
     }
 
     /**

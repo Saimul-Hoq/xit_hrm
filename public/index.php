@@ -205,7 +205,10 @@ $factories = [
     AdminAttendanceController::class => static fn (Closure $resolve): object => new AdminAttendanceController(
         $resolve(AuthService::class),
         $resolve(AttendanceService::class),
+        $resolve(EmployeeService::class),
         $view,
+        $session,
+        $url,
         $clock,
     ),
 
@@ -219,6 +222,7 @@ $factories = [
     AttendanceController::class => static fn (Closure $resolve): object => new AttendanceController(
         $resolve(AuthService::class),
         $resolve(AttendanceService::class),
+        $view,
         $csrf,
         $session,
         $url,

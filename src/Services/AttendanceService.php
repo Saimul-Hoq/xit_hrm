@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Core\Clock;
 use App\Core\Database;
+use App\Core\Paginator;
 use App\Entities\AttendanceRecord;
 use App\Entities\BreakSession;
 use App\Entities\Employee;
@@ -18,7 +19,8 @@ use App\Repositories\EmployeeRepository;
 use DateTimeImmutable;
 
 /**
- * Attendance: the employee's dashboard and four actions, and the admin's daily overview.
+ * Attendance: the employee's dashboard and four actions, the admin's daily overview,
+ * and the per-employee history.
  *
  * States are DERIVED from a record (never stored):
  *   not_started  no record
@@ -36,6 +38,9 @@ final class AttendanceService
     public const STATE_WORKING     = 'working';
     public const STATE_ON_BREAK    = 'on_break';
     public const STATE_FINISHED    = 'finished';
+
+    /** Days per page in the attendance histories. */
+    public const HISTORY_PER_PAGE = 15;
 
     public function __construct(
         private readonly AttendanceRepository $records,
@@ -225,6 +230,52 @@ final class AttendanceService
             'counts'  => $counts,
             'isToday' => $filter->date() === $now->format(Clock::DB_DATE),
             'now'     => $now,
+        ];
+    }
+
+    // ------------------------------------------------------------------ history (admin + employee)
+
+    /**
+     * One page of an employee's attendance days, newest first, in 3 queries (count, page, breaks).
+     * The CALLER decides which employee: the admin by id, the employee always themselves.
+     *
+     * @return array{
+     *     rows: list<array{record: AttendanceRecord, breakCount: int, state: string, summary: array<string, mixed>}>,
+     *     paginator: Paginator,
+     *     today: string
+     * }
+     */
+    public function history(Employee $employee, int $page): array
+    {
+        $now       = $this->clock->now();
+        $total     = $this->records->countForEmployee($employee->getId());
+        $paginator = new Paginator($total, self::HISTORY_PER_PAGE, $page);
+
+        $records = $total === 0
+            ? []
+            : $this->records->findForEmployeePage($employee->getId(), $paginator->limit(), $paginator->offset());
+
+        $breaks = $this->breaks->findForAttendances(
+            array_map(static fn (AttendanceRecord $r): int => $r->getId(), $records)
+        );
+
+        $rows = [];
+
+        foreach ($records as $record) {
+            $recordBreaks = $breaks[$record->getId()] ?? [];
+
+            $rows[] = [
+                'record'     => $record,
+                'breakCount' => count($recordBreaks),
+                'state'      => $this->stateOf($record, $recordBreaks),
+                'summary'    => $this->calculator->summarize($record, $recordBreaks, $employee->getShiftDurationMinutes(), $now),
+            ];
+        }
+
+        return [
+            'rows'      => $rows,
+            'paginator' => $paginator,
+            'today'     => $now->format(Clock::DB_DATE),
         ];
     }
 

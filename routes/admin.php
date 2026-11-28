@@ -35,5 +35,6 @@ return static function (Router $router): void {
         $router->get('/admin/employees/photo', PhotoController::class, 'forAdmin');
 
         $router->get('/admin/attendance', AdminAttendanceController::class, 'index');
+        $router->get('/admin/attendance/history', AdminAttendanceController::class, 'history');
     });
 };

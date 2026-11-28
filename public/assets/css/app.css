@@ -7,9 +7,10 @@ body {
  * Every centred card uses:  .center-screen > .center-card
  *   .center-screen          guest layout (main has py-5 = 6rem of padding)
  *   .center-screen.in-app   app layout (navbar + py-4 ≈ 7rem)
- *   .center-card            420px: login, password, credentials, error pages
+ *   .center-card            420px: password, credentials, error pages
+ *   .center-card.login      520px: admin and employee login
  *   .center-card.wide       800px: forms and detail pages
- *   .center-card.xwide     1000px: the attendance dashboard
+ *   .center-card.xwide     1000px: the attendance dashboard, the employee's history
  * A card taller than the screen simply grows; nothing is cut off.
  */
 .center-screen {
@@ -30,12 +31,86 @@ body {
     margin-inline: auto;
 }
 
+.center-card.login {
+    max-width: 520px;
+}
+
 .center-card.wide {
     max-width: 800px;
 }
 
 .center-card.xwide {
     max-width: 1000px;
+}
+
+/* ------------------------------------------------------------------ tables
+ * 1. Horizontal scrolling that really contains everything.
+ *    Bootstrap's .visually-hidden (e.g. a hidden "Actions" header) is position: absolute.
+ *    Without a positioned scroll box it is placed relative to the .card OUTSIDE the scroll box,
+ *    escapes the clipping on narrow screens and widens the whole page. This keeps it inside.
+ */
+.table-responsive {
+    position: relative;
+}
+
+/*
+ * 2. Evenly distributed columns: <table class="table table-even cols-N">
+ *    Table layout gives spare width to columns IN PROPORTION to their content, so gaps differ.
+ *    CSS Grid with "auto" columns gives every column its content width PLUS AN EQUAL SHARE of the
+ *    spare width (grid spec: auto tracks are stretched equally) → identical gaps everywhere.
+ *    thead/tbody/tr become display: contents, so the cells are the grid items; Bootstrap's cell
+ *    padding, borders, header colour and row hover keep working because they are set on the cells.
+ *    cols-N must equal the number of columns.
+ */
+.table-even {
+    display: grid;
+    grid-template-columns: repeat(var(--table-columns, 1), auto);
+}
+
+.table-even.cols-6 { --table-columns: 6; }
+.table-even.cols-7 { --table-columns: 7; }
+.table-even.cols-8 { --table-columns: 8; }
+.table-even.cols-9 { --table-columns: 9; }
+
+.table-even > thead,
+.table-even > tbody,
+.table-even > thead > tr,
+.table-even > tbody > tr {
+    display: contents;
+}
+
+/* Cells: vertically centred (replaces align-middle), content left, never wrapped. */
+.table-even > thead > tr > *,
+.table-even > tbody > tr > * {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start;
+    white-space: nowrap;
+}
+
+/*
+ * 3. Button-only column in a normal (non-grid) table: exactly as wide as its buttons.
+ */
+.col-action {
+    width: 1%;
+    white-space: nowrap;
+}
+
+/*
+ * 4. Roomy tables (used on EVERY table): <table class="table … table-roomy">
+ *    Padding only works on cells (td/th), never on thead/tbody/tr, so it is set on the cells.
+ *    - padding-inline on header AND body: body text stays aligned under its column heading.
+ *    - padding-block on body only: taller rows, header keeps its compact height.
+ *    The selectors (1 class + 3 elements) beat Bootstrap's ".table > :not(caption) > * > *".
+ */
+.table-roomy > thead > tr > *,
+.table-roomy > tbody > tr > * {
+    padding-inline: 1rem;
+}
+
+.table-roomy > tbody > tr > * {
+    padding-block: 0.875rem;
 }
 
 /* ------------------------------------------------------------------ profile photo

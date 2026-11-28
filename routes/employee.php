@@ -32,6 +32,7 @@ return static function (Router $router): void {
             $router->post('/employee/attendance/break', AttendanceController::class, 'startBreak');
             $router->post('/employee/attendance/resume', AttendanceController::class, 'resume');
             $router->post('/employee/attendance/end', AttendanceController::class, 'end');
+            $router->get('/employee/attendance/history', AttendanceController::class, 'history');
 
             $router->get('/employee/profile', ProfileController::class, 'show');
             $router->get('/employee/profile/edit', ProfileController::class, 'edit');

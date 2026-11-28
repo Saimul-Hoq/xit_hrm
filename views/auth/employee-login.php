@@ -14,10 +14,10 @@ $errors = $view->errors();
 $error  = $errors['login'] ?? $errors['employee_id'] ?? null;
 ?>
 <div class="center-screen">
-    <div class="center-card">
+    <div class="center-card login">
         <div class="card shadow-sm">
-            <div class="card-body p-4">
-                <h1 class="h4 mb-1"><?= $view->e($employee->getName()) ?></h1>
+            <div class="card-body p-4 p-sm-5">
+                <h1 class="h3 mb-1"><?= $view->e($employee->getName()) ?></h1>
                 <p class="text-secondary text-break mb-4"><?= $view->e($employee->getXitEmail()) ?></p>
 
                 <?php if ($error !== null): ?>
@@ -28,7 +28,7 @@ $error  = $errors['login'] ?? $errors['employee_id'] ?? null;
                     <?= $view->csrfField() ?>
                     <input type="hidden" name="employee_id" value="<?= $view->e($employee->getEmployeeId()) ?>">
 
-                    <div class="mb-3">
+                    <div class="mb-4">
                         <?= $view->partial('password-input', [
                             'id'           => 'password',
                             'name'         => 'password',
@@ -39,7 +39,7 @@ $error  = $errors['login'] ?? $errors['employee_id'] ?? null;
                     </div>
 
                     <div class="d-grid">
-                        <button type="submit" class="btn btn-primary">Log in</button>
+                        <button type="submit" class="btn btn-primary btn-lg">Log in</button>
                     </div>
                 </form>
 

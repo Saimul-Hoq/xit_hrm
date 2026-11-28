@@ -8,6 +8,9 @@ use App\Services\AttendanceService;
 /**
  * Admin daily attendance list. Figures are calculated at page load (no live ticking: reload to refresh).
  *
+ * The table uses .table-even (app.css): every column gets its content width plus an equal share of
+ * the spare width, so the gaps between all 8 columns are identical. "cols-8" must match the columns.
+ *
  * @var App\Core\View                 $view
  * @var App\Filters\AttendanceFilter  $filter
  * @var DateTimeImmutable             $day
@@ -42,7 +45,7 @@ $filtered = !$isToday || $filter->search() !== '';
         <h1 class="h3 mb-0">Attendance</h1>
         <div class="text-secondary"><?= $view->e($day->format('l, j F Y')) ?><?= $isToday ? ' (today)' : '' ?></div>
     </div>
-    <div class="btn-group" role="group" aria-label="Change day">
+    <div class="d-flex flex-wrap gap-2" role="group" aria-label="Change day">
         <a href="<?= $view->url('/admin/attendance', $filterQuery($previousDate)) ?>" class="btn btn-outline-secondary">‹ Previous day</a>
         <?php if ($nextDate !== null): ?>
             <a href="<?= $view->url('/admin/attendance', $filterQuery($nextDate)) ?>" class="btn btn-outline-secondary">Next day ›</a>
@@ -104,7 +107,7 @@ $filtered = !$isToday || $filter->search() !== '';
 <?php else: ?>
     <div class="card shadow-sm">
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
+            <table class="table table-hover mb-0 table-even cols-8 table-roomy">
                 <thead class="table-light">
                     <tr>
                         <th scope="col">Employee</th>
@@ -114,9 +117,10 @@ $filtered = !$isToday || $filter->search() !== '';
                         <th scope="col">Worked</th>
                         <th scope="col">Break</th>
                         <th scope="col">Shift</th>
+                        <th scope="col"><span class="visually-hidden">Actions</span></th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody class="px-3">
                     <?php foreach ($rows as $row): ?>
                         <?php
                         $employee = $row['employee'];
@@ -130,9 +134,9 @@ $filtered = !$isToday || $filter->search() !== '';
                                 <div class="small text-secondary"><?= $view->e($employee->getEmployeeId()) ?></div>
                             </td>
                             <td><span class="badge <?= $view->e($badgeClass) ?>"><?= $view->e($badgeText) ?></span></td>
-                            <td class="text-nowrap"><?= $time($record?->getJoinedAt()) ?></td>
-                            <td class="text-nowrap"><?= $time($record?->getLeftAt()) ?></td>
-                            <td class="text-nowrap">
+                            <td><?= $time($record?->getJoinedAt()) ?></td>
+                            <td><?= $time($record?->getLeftAt()) ?></td>
+                            <td>
                                 <?php if ($summary === null): ?>
                                     <?= $dash ?>
                                 <?php else: ?>
@@ -141,10 +145,12 @@ $filtered = !$isToday || $filter->search() !== '';
                                     </span>
                                 <?php endif; ?>
                             </td>
-                            <td class="text-nowrap">
-                                <?= $summary === null ? $dash : $view->e(DurationFormatter::format($summary['breakMinutes'])) ?>
+                            <td><?= $summary === null ? $dash : $view->e(DurationFormatter::format($summary['breakMinutes'])) ?></td>
+                            <td><?= $view->e(DurationFormatter::format($employee->getShiftDurationMinutes())) ?></td>
+                            <td>
+                                <a href="<?= $view->url('/admin/attendance/history', ['employee' => $employee->getId()]) ?>"
+                                   class="btn btn-sm btn-outline-primary">History</a>
                             </td>
-                            <td class="text-nowrap"><?= $view->e(DurationFormatter::format($employee->getShiftDurationMinutes())) ?></td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>

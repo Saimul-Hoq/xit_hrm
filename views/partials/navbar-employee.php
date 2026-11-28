@@ -3,11 +3,12 @@
 declare(strict_types=1);
 
 /**
- * Employee navigation bar. Links are added as their pages are built
- * (Attendance history: Step 28).
+ * Employee navigation bar.
+ *
+ * Logout is a POST form with a CSRF token: a GET link could be triggered by
+ * prefetching or by another site.
  *
  * @var App\Core\View $view
- * @var string|null   $userName
  */
 ?>
 <nav class="navbar navbar-expand-md navbar-dark bg-dark">
@@ -25,16 +26,14 @@ declare(strict_types=1);
                     <a class="nav-link" href="<?= $view->url('/employee/dashboard') ?>">Dashboard</a>
                 </li>
                 <li class="nav-item">
+                    <a class="nav-link" href="<?= $view->url('/employee/attendance/history') ?>">Attendance</a>
+                </li>
+                <li class="nav-item">
                     <a class="nav-link" href="<?= $view->url('/employee/profile') ?>">Profile</a>
                 </li>
             </ul>
 
             <ul class="navbar-nav align-items-md-center">
-                <?php if ($userName !== null): ?>
-                    <li class="nav-item">
-                        <span class="navbar-text me-md-3"><?= $view->e($userName) ?></span>
-                    </li>
-                <?php endif; ?>
                 <li class="nav-item">
                     <a class="nav-link me-md-2" href="<?= $view->url('/employee/password') ?>">Change password</a>
                 </li>

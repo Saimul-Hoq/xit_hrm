@@ -2,19 +2,22 @@
 
 declare(strict_types=1);
 
-/** @var App\Core\View $view */
+/**
+ * Admin login. One generic error ("The email or password is incorrect.") for every failure.
+ *
+ * @var App\Core\View $view
+ */
 
 $errors = $view->errors();
 ?>
 <div class="center-screen">
-    <div class="center-card">
+    <div class="center-card login">
         <div class="card shadow-sm">
-            <div class="card-body p-4">
-                <h1 class="h4 mb-1">Admin login</h1>
-                <p class="text-muted small mb-4"><?= $view->e($view->appName()) ?></p>
+            <div class="card-body p-4 p-sm-5">
+                <h1 class="h3 mb-4">Admin login</h1>
 
                 <?php if (isset($errors['login'])): ?>
-                    <div class="alert alert-danger" role="alert"><?= $view->e($errors['login']) ?></div>
+                    <div class="alert alert-danger py-2" role="alert"><?= $view->e($errors['login']) ?></div>
                 <?php endif; ?>
 
                 <form method="post" action="<?= $view->url('/admin/login') ?>" novalidate>
@@ -22,10 +25,9 @@ $errors = $view->errors();
 
                     <div class="mb-3">
                         <label for="email" class="form-label">Email</label>
-                        <input type="email" id="email" name="email"
+                        <input id="email" name="email" type="email" maxlength="255" autocomplete="username" autofocus
                                class="form-control<?= isset($errors['email']) ? ' is-invalid' : '' ?>"
-                               value="<?= $view->e($view->old('email')) ?>"
-                               autocomplete="username" autofocus>
+                               value="<?= $view->e($view->old('email')) ?>">
                         <?= $view->fieldError($errors, 'email') ?>
                     </div>
 
@@ -39,7 +41,9 @@ $errors = $view->errors();
                         ]) ?>
                     </div>
 
-                    <button type="submit" class="btn btn-primary w-100">Log in</button>
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-primary btn-lg">Log in</button>
+                    </div>
                 </form>
             </div>
         </div>

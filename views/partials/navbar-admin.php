@@ -9,7 +9,6 @@ declare(strict_types=1);
  * prefetching or by another site.
  *
  * @var App\Core\View $view
- * @var string|null   $userName
  */
 ?>
 <nav class="navbar navbar-expand-md navbar-dark bg-dark">
@@ -35,11 +34,6 @@ declare(strict_types=1);
             </ul>
 
             <ul class="navbar-nav align-items-md-center">
-                <?php if ($userName !== null): ?>
-                    <li class="nav-item">
-                        <span class="navbar-text me-md-3"><?= $view->e($userName) ?></span>
-                    </li>
-                <?php endif; ?>
                 <li class="nav-item">
                     <a class="nav-link me-md-2" href="<?= $view->url('/admin/account/password') ?>">Change password</a>
                 </li>

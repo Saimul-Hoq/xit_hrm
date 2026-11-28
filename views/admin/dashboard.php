@@ -93,7 +93,7 @@ $selectedStatus = $filter->status()?->value ?? '';
 
     <div class="card shadow-sm">
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
+            <table class="table table-hover align-middle mb-0 table-roomy">
                 <thead class="table-light">
                     <tr>
                         <th scope="col">Employee ID</th>
@@ -103,7 +103,7 @@ $selectedStatus = $filter->status()?->value ?? '';
                         <th scope="col">Departments</th>
                         <th scope="col">Shift</th>
                         <th scope="col">Status</th>
-                        <th scope="col" class="text-end"><span class="visually-hidden">Actions</span></th>
+                        <th scope="col" class="col-action"><span class="visually-hidden">Actions</span></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -129,7 +129,7 @@ $selectedStatus = $filter->status()?->value ?? '';
                                     <span class="badge text-bg-danger">Deleted</span>
                                 <?php endif; ?>
                             </td>
-                            <td class="text-end">
+                            <td class="col-action">
                                 <a href="<?= $view->url('/admin/employees/show', ['id' => $employee->getId()]) ?>"
                                    class="btn btn-sm btn-outline-primary">View</a>
                             </td>
