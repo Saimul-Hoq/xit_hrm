@@ -20,10 +20,13 @@ use InvalidArgumentException;
  * and return the number of changed rows, so callers can detect "nothing changed".
  *
  * The password hash is NEVER part of an Employee; it is returned separately where needed.
+ * phone_key (the comparable form of the main phone, UNIQUE) is written here and never read
+ * into an Employee: it exists only to keep main phone numbers unique. Soft delete clears it,
+ * so a deleted employee's number becomes free again.
  */
 final class EmployeeRepository
 {
-    /** Every column EXCEPT password. */
+    /** Every column EXCEPT password and phone_key. */
     private const COLUMNS = 'id, employee_id, name, designation, xit_email, joining_date, status,
         shift_duration_minutes, phone, second_phone, personal_email, nid, photo_path, address,
         birth_date, profile_completed_at, deleted_at, created_at, updated_at';
@@ -211,6 +214,18 @@ final class EmployeeRepository
     }
 
     /**
+     * Is this main phone (in its comparable form, see ProfileValidator::phoneKey) used by ANOTHER
+     * employee? Deleted employees have no phone_key, so their numbers never count.
+     */
+    public function existsByPhoneKey(string $phoneKey, int $exceptId): bool
+    {
+        return $this->database->fetchOne(
+            'SELECT 1 FROM employees WHERE phone_key = ? AND id <> ? LIMIT 1',
+            [$phoneKey, $exceptId]
+        ) !== null;
+    }
+
+    /**
      * Inserts a new employee (Category A + password hash). Category B stays NULL until first login.
      * Returns the new internal id.
      */
@@ -264,12 +279,14 @@ final class EmployeeRepository
     /**
      * First-login completion: new password + Category B fields (+ optional photo) +
      * profile_completed_at, in ONE UPDATE. Works only once (profile_completed_at IS NULL).
-     * Returns 1 when saved, 0 otherwise.
+     * Returns 1 when saved, 0 otherwise. A main phone already used by someone else fails with
+     * a duplicate-key DatabaseException (UNIQUE phone_key).
      */
     public function completeProfile(
         int $id,
         string $passwordHash,
         string $phone,
+        string $phoneKey,
         ?string $secondPhone,
         string $personalEmail,
         ?string $nid,
@@ -281,10 +298,10 @@ final class EmployeeRepository
 
         return $this->database->execute(
             'UPDATE employees
-                SET password = ?, phone = ?, second_phone = ?, personal_email = ?, nid = ?,
+                SET password = ?, phone = ?, phone_key = ?, second_phone = ?, personal_email = ?, nid = ?,
                     address = ?, birth_date = ?, photo_path = ?, profile_completed_at = ?, updated_at = ?
               WHERE id = ? AND profile_completed_at IS NULL AND deleted_at IS NULL',
-            [$passwordHash, $phone, $secondPhone, $personalEmail, $nid,
+            [$passwordHash, $phone, $phoneKey, $secondPhone, $personalEmail, $nid,
              $address, $birthDate, $photoPath, $now, $now, $id]
         );
     }
@@ -292,10 +309,12 @@ final class EmployeeRepository
     /**
      * The employee edits their own Category B fields. Category A columns are not even mentioned,
      * so no request can change them through here. Returns 1 when saved, 0 if deleted.
+     * A main phone already used by someone else fails with a duplicate-key DatabaseException.
      */
     public function updateProfile(
         int $id,
         string $phone,
+        string $phoneKey,
         ?string $secondPhone,
         string $personalEmail,
         ?string $nid,
@@ -305,10 +324,10 @@ final class EmployeeRepository
     ): int {
         return $this->database->execute(
             'UPDATE employees
-                SET phone = ?, second_phone = ?, personal_email = ?, nid = ?, address = ?,
+                SET phone = ?, phone_key = ?, second_phone = ?, personal_email = ?, nid = ?, address = ?,
                     birth_date = ?, photo_path = ?, updated_at = ?
               WHERE id = ? AND deleted_at IS NULL',
-            [$phone, $secondPhone, $personalEmail, $nid, $address,
+            [$phone, $phoneKey, $secondPhone, $personalEmail, $nid, $address,
              $birthDate, $photoPath, $this->clock->nowForDb(), $id]
         );
     }
@@ -349,6 +368,8 @@ final class EmployeeRepository
     /**
      * Soft delete. The WHERE clause repeats the business rule (inactive, not yet deleted),
      * so a status change made a moment earlier by someone else cannot be bypassed.
+     * phone_key is cleared: the main phone number becomes free for other employees
+     * (the phone itself stays on the row for the record).
      * Returns 1 when deleted, 0 when the rule did not hold at the moment of writing.
      */
     public function softDelete(int $id): int
@@ -356,7 +377,7 @@ final class EmployeeRepository
         $now = $this->clock->nowForDb();
 
         return $this->database->execute(
-            'UPDATE employees SET deleted_at = ?, updated_at = ?
+            'UPDATE employees SET deleted_at = ?, phone_key = NULL, updated_at = ?
               WHERE id = ? AND status = ? AND deleted_at IS NULL',
             [$now, $now, $id, EmployeeStatus::Inactive->value]
         );

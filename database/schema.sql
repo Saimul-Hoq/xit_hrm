@@ -36,6 +36,9 @@ CREATE TABLE admins (
 --                          joining_date, status, shift_duration_minutes
 --   Category B (employee): phone, second_phone, personal_email, nid,
 --                          photo_path, address, birth_date  (NULL until first login)
+--   phone_key: the main phone in comparable form ("+880 1711-123456" → "01711123456"),
+--              written by the app, UNIQUE; cleared on soft delete so the number becomes free.
+--              second_phone has no such rule (duplicates allowed).
 -- ---------------------------------------------------------------------
 CREATE TABLE employees (
     id                      INT UNSIGNED                NOT NULL AUTO_INCREMENT,
@@ -49,6 +52,7 @@ CREATE TABLE employees (
     password                VARCHAR(255)                NOT NULL,
 
     phone                   VARCHAR(20)                 NULL,
+    phone_key               VARCHAR(20)                 NULL,
     second_phone            VARCHAR(20)                 NULL,
     personal_email          VARCHAR(255)                NULL,
     nid                     VARCHAR(20)                 NULL,
@@ -64,6 +68,7 @@ CREATE TABLE employees (
     PRIMARY KEY (id),
     UNIQUE KEY uq_employees_employee_id (employee_id),
     UNIQUE KEY uq_employees_xit_email (xit_email),
+    UNIQUE KEY uq_employees_phone_key (phone_key),
     KEY idx_employees_status (status),
     KEY idx_employees_deleted_at (deleted_at),
     KEY idx_employees_name (name)

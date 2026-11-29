@@ -14,7 +14,7 @@ use App\Services\AttendanceService;
  * @var string                             $state      AttendanceService::STATE_*
  * @var App\Entities\AttendanceRecord|null $record
  * @var list<App\Entities\BreakSession>    $breaks
- * @var array{workedSeconds: int, breakSeconds: int, workedMinutes: int, breakMinutes: int, expectedFinish: DateTimeImmutable, shiftMet: bool}|null $summary
+ * @var array{workedSeconds: int, breakSeconds: int, remainingSeconds: int, workedMinutes: int, breakMinutes: int, expectedFinish: DateTimeImmutable, shiftMet: bool}|null $summary
  * @var DateTimeImmutable                  $now
  * @var string                             $timezone
  */
@@ -32,6 +32,16 @@ $shift = $employee->getShiftDurationMinutes();
 
 $dayShown       = $record?->getAttendanceDate() ?? $now;
 $fromEarlierDay = $record !== null && $record->getAttendanceDate()->format('Y-m-d') !== $now->format('Y-m-d');
+
+// "Time left" box. Minutes rounded UP, so worked (rounded down) + left = the shift exactly.
+// Same rules as dashboard.js: change both together.
+if ($summary !== null) {
+    $remaining  = $summary['remainingSeconds'];
+    $shortAtEnd = $record !== null && $record->isFinished() && $remaining > 0;
+    $leftLabel  = $shortAtEnd ? 'Short by' : 'Time left';
+    $leftText   = $remaining === 0 ? 'Shift complete' : DurationFormatter::format(intdiv($remaining + 59, 60));
+    $leftClass  = $remaining === 0 ? 'worktime-met' : ($shortAtEnd ? 'worktime-short' : '');
+}
 ?>
 <div class="center-screen in-app">
     <div class="center-card wide xwide">
@@ -82,6 +92,18 @@ $fromEarlierDay = $record !== null && $record->getAttendanceDate()->format('Y-m-
                                     </div>
                                     <div class="fs-6 text-secondary attendance-clock" data-live="worked-clock">
                                         <?= $view->e($clock($summary['workedSeconds'])) ?>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="col-6 col-md-4">
+                                <div class="border rounded p-4 h-100">
+                                    <div class="text-secondary"><?= $view->e($leftLabel) ?></div>
+                                    <div class="fs-3 fw-semibold <?= $view->e($leftClass) ?>" data-live="left">
+                                        <?= $view->e($leftText) ?>
+                                    </div>
+                                    <div class="fs-6 text-secondary attendance-clock" data-live="left-clock">
+                                        <?= $view->e($clock($remaining)) ?>
                                     </div>
                                 </div>
                             </div>

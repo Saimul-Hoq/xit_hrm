@@ -15,6 +15,7 @@ use DateTimeImmutable;
  * For one day, with END = left_at if finished, otherwise $now:
  *   break time       = Σ (break end, or END if still open) − break start, each clipped to [joined, END]
  *   worked time      = (END − joined) − break time, never below 0
+ *   remaining time   = shift − worked time, never below 0       (0 = shift complete)
  *   expected finish  = joined + shift + break time            (an open break pushes it later, live)
  *   shift met        = whole worked minutes ≥ shift minutes   (green; otherwise red)
  *
@@ -25,7 +26,7 @@ final class WorkTimeCalculator
     /**
      * @param list<BreakSession> $breaks All breaks of this record
      * @return array{
-     *     workedSeconds: int, breakSeconds: int, workedMinutes: int, breakMinutes: int,
+     *     workedSeconds: int, breakSeconds: int, remainingSeconds: int, workedMinutes: int, breakMinutes: int,
      *     expectedFinish: DateTimeImmutable, shiftMet: bool
      * }
      */
@@ -39,12 +40,13 @@ final class WorkTimeCalculator
         $workedMinutes = intdiv($workedSeconds, 60);
 
         return [
-            'workedSeconds'  => $workedSeconds,
-            'breakSeconds'   => $breakSeconds,
-            'workedMinutes'  => $workedMinutes,
-            'breakMinutes'   => intdiv($breakSeconds, 60),
-            'expectedFinish' => $record->getJoinedAt()->setTimestamp($joined + $shiftMinutes * 60 + $breakSeconds),
-            'shiftMet'       => $workedMinutes >= $shiftMinutes,
+            'workedSeconds'    => $workedSeconds,
+            'breakSeconds'     => $breakSeconds,
+            'remainingSeconds' => max(0, $shiftMinutes * 60 - $workedSeconds),
+            'workedMinutes'    => $workedMinutes,
+            'breakMinutes'     => intdiv($breakSeconds, 60),
+            'expectedFinish'   => $record->getJoinedAt()->setTimestamp($joined + $shiftMinutes * 60 + $breakSeconds),
+            'shiftMet'         => $workedMinutes >= $shiftMinutes,
         ];
     }
 

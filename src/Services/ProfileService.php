@@ -9,6 +9,7 @@ use App\Entities\Department;
 use App\Entities\Employee;
 use App\Exceptions\AuthorizationException;
 use App\Exceptions\BusinessRuleException;
+use App\Exceptions\DatabaseException;
 use App\Exceptions\ValidationException;
 use App\Repositories\DepartmentRepository;
 use App\Repositories\EmployeeRepository;
@@ -18,12 +19,17 @@ use Throwable;
  * The employee's OWN account and profile: first-login completion, viewing, editing Category B
  * fields, adding / replacing / removing the photo, changing the password.
  *
+ * Rules enforced here: the main phone is not used by another employee (checked first, with the
+ * UNIQUE phone_key index as the backstop for two saves at the same moment). The second phone may repeat.
+ *
  * File + database row are kept in step: a new photo file is deleted again if the UPDATE fails,
  * and an old photo file is deleted only after the UPDATE succeeded.
  */
 final class ProfileService
 {
     private const EARLIEST_BIRTH_DATE = '1900-01-01';
+
+    private const PHONE_TAKEN = 'This phone number is already used by another employee.';
 
     public function __construct(
         private readonly EmployeeRepository $employees,
@@ -53,13 +59,13 @@ final class ProfileService
      * then the session is renewed.
      *
      * @param array{
-     *     newPassword: string, phone: string, secondPhone: string|null, personalEmail: string,
-     *     nid: string|null, birthDate: string, address: string
+     *     newPassword: string, phone: string, phoneKey: string, secondPhone: string|null,
+     *     personalEmail: string, nid: string|null, birthDate: string, address: string
      * } $data Output of ProfileValidator::validate()
      * @param array{error: int, tmpName: string, size: int}|null $photo Request::file('photo')
      *
      * @throws BusinessRuleException Already completed
-     * @throws ValidationException   Same as the temporary password, birth date, or photo problems
+     * @throws ValidationException   Same as the temporary password, phone taken, birth date, or photo problems
      */
     public function completeProfile(Employee $employee, array $data, ?array $photo): void
     {
@@ -76,11 +82,7 @@ final class ProfileService
             $errors['new_password'] = 'Choose a password that is different from your temporary password.';
         }
 
-        $birthDateError = $this->birthDateError($data['birthDate']);
-
-        if ($birthDateError !== null) {
-            $errors['birth_date'] = $birthDateError;
-        }
+        $errors += $this->profileErrors($employee, $data);
 
         if ($errors !== []) {
             throw new ValidationException($errors); // no file is written for a form that fails anyway
@@ -94,6 +96,7 @@ final class ProfileService
                 id:            $employee->getId(),
                 passwordHash:  password_hash($data['newPassword'], PASSWORD_DEFAULT),
                 phone:         $data['phone'],
+                phoneKey:      $data['phoneKey'],
                 secondPhone:   $data['secondPhone'],
                 personalEmail: $data['personalEmail'],
                 nid:           $data['nid'],
@@ -103,7 +106,7 @@ final class ProfileService
             );
         } catch (Throwable $exception) {
             $this->uploads->deletePhoto($photoName);
-            throw $exception;
+            throw $this->phoneTakenOr($exception);
         }
 
         if ($saved === 0) {
@@ -119,20 +122,20 @@ final class ProfileService
      * Category B fields; the photo is replaced only when a new one was chosen.
      *
      * @param array{
-     *     phone: string, secondPhone: string|null, personalEmail: string,
+     *     phone: string, phoneKey: string, secondPhone: string|null, personalEmail: string,
      *     nid: string|null, birthDate: string, address: string
      * } $data Output of ProfileValidator::validateForEdit()
      * @param array{error: int, tmpName: string, size: int}|null $photo
      *
-     * @throws ValidationException   Birth date or photo problems
+     * @throws ValidationException   Phone taken, birth date or photo problems
      * @throws BusinessRuleException The account was deleted meanwhile
      */
     public function updateProfile(Employee $employee, array $data, ?array $photo): void
     {
-        $birthDateError = $this->birthDateError($data['birthDate']);
+        $errors = $this->profileErrors($employee, $data);
 
-        if ($birthDateError !== null) {
-            throw new ValidationException(['birth_date' => $birthDateError]);
+        if ($errors !== []) {
+            throw new ValidationException($errors);
         }
 
         $newPhoto = $this->uploads->hasFile($photo) ? $this->uploads->storePhoto($photo) : null;
@@ -141,6 +144,7 @@ final class ProfileService
             $saved = $this->employees->updateProfile(
                 id:            $employee->getId(),
                 phone:         $data['phone'],
+                phoneKey:      $data['phoneKey'],
                 secondPhone:   $data['secondPhone'],
                 personalEmail: $data['personalEmail'],
                 nid:           $data['nid'],
@@ -150,7 +154,7 @@ final class ProfileService
             );
         } catch (Throwable $exception) {
             $this->uploads->deletePhoto($newPhoto);
-            throw $exception;
+            throw $this->phoneTakenOr($exception);
         }
 
         if ($saved === 0) {
@@ -216,6 +220,42 @@ final class ProfileService
     {
         return $this->employees->findPasswordHash($employee->getId())
             ?? throw new AuthorizationException("Employee {$employee->getId()} has no row.");
+    }
+
+    /**
+     * Rules shared by completion and editing: main phone free, birth date sensible.
+     *
+     * @param array{phoneKey: string, birthDate: string} $data
+     * @return array<string, string> field => message
+     */
+    private function profileErrors(Employee $employee, array $data): array
+    {
+        $errors = [];
+
+        if ($this->employees->existsByPhoneKey($data['phoneKey'], $employee->getId())) {
+            $errors['phone'] = self::PHONE_TAKEN;
+        }
+
+        $birthDateError = $this->birthDateError($data['birthDate']);
+
+        if ($birthDateError !== null) {
+            $errors['birth_date'] = $birthDateError;
+        }
+
+        return $errors;
+    }
+
+    /**
+     * Another employee saved the same main phone a moment ago: the UNIQUE phone_key index caught it.
+     * (phone_key is the only unique column these profile UPDATEs write.) Anything else is rethrown as is.
+     */
+    private function phoneTakenOr(Throwable $exception): Throwable
+    {
+        if ($exception instanceof DatabaseException && $exception->isDuplicateKey()) {
+            return new ValidationException(['phone' => self::PHONE_TAKEN]);
+        }
+
+        return $exception;
     }
 
     /** YYYY-MM-DD strings compare correctly as text. */

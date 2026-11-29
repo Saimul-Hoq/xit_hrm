@@ -7,10 +7,11 @@
  * This script only adds the seconds elapsed SINCE PAGE LOAD (the browser's clock is never
  * trusted for the time of day). Nothing is sent back: a reload recalculates from the database.
  *
- *   working   worked time + worked clock grow;  break, break clock and expected finish stay
- *   on_break  break time + break clock grow;    expected finish moves later by the same amount
+ *   working   worked time + worked clock grow;  time left shrinks;  break and expected finish stay
+ *   on_break  break time + break clock grow;    worked and time left stay;  expected finish moves later
  *
- * formatMinutes() MUST match App\Core\DurationFormatter::format() (PHP). Change both together.
+ * formatMinutes() MUST match App\Core\DurationFormatter::format() (PHP), and the "time left" rules
+ * (minutes rounded UP, "Shift complete" at 0) MUST match views/employee/dashboard.php. Change both together.
  */
 document.addEventListener('DOMContentLoaded', () => {
     const root = document.getElementById('attendance-live');
@@ -41,19 +42,24 @@ document.addEventListener('DOMContentLoaded', () => {
     const part        = (name) => root.querySelector(`[data-live="${name}"]`);
     const worked      = part('worked');
     const workedClock = part('worked-clock');
+    const left        = part('left');
+    const leftClock   = part('left-clock');
     const breakTime   = part('break');
     const breakClock  = part('break-clock');
     const expected    = part('expected');
 
     const tick = () => {
-        const elapsed       = Math.max(0, Math.floor((Date.now() - loadedAt) / 1000));
-        const workedSeconds = state === 'working' ? workedAtLoad + elapsed : workedAtLoad;
-        const breakSeconds  = state === 'on_break' ? breakAtLoad + elapsed : breakAtLoad;
-        const expectedAt    = state === 'on_break' ? expectedLoad + elapsed : expectedLoad;
-        const workedMinutes = Math.floor(workedSeconds / 60);
+        const elapsed          = Math.max(0, Math.floor((Date.now() - loadedAt) / 1000));
+        const workedSeconds    = state === 'working' ? workedAtLoad + elapsed : workedAtLoad;
+        const breakSeconds     = state === 'on_break' ? breakAtLoad + elapsed : breakAtLoad;
+        const expectedAt       = state === 'on_break' ? expectedLoad + elapsed : expectedLoad;
+        const workedMinutes    = Math.floor(workedSeconds / 60);
+        const remainingSeconds = Math.max(0, shiftMinutes * 60 - workedSeconds);
 
         setText(worked, formatMinutes(workedMinutes));
         setText(workedClock, formatClock(workedSeconds));
+        setText(left, remainingSeconds === 0 ? 'Shift complete' : formatMinutes(Math.ceil(remainingSeconds / 60)));
+        setText(leftClock, formatClock(remainingSeconds));
         setText(breakTime, formatMinutes(Math.floor(breakSeconds / 60)));
         setText(breakClock, formatClock(breakSeconds));
         setText(expected, timeFormat.format(new Date(expectedAt * 1000)));
@@ -62,6 +68,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const met = workedMinutes >= shiftMinutes;
         worked?.classList.toggle('worktime-met', met);
         worked?.classList.toggle('worktime-short', !met);
+        left?.classList.toggle('worktime-met', remainingSeconds === 0);
     };
 
     tick();

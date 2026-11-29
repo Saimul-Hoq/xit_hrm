@@ -11,8 +11,8 @@ namespace App\Validators;
  *   validateForEdit()   later edits: Category B fields only (no password here)
  *
  * In BOTH modes the photo and the NID are optional. The photo itself is checked by
- * FileUploadService. "Different from the temporary password" and "birth date in the past"
- * are checked by ProfileService.
+ * FileUploadService. "Different from the temporary password", "birth date in the past" and
+ * "main phone not used by another employee" are checked by ProfileService.
  */
 final class ProfileValidator extends Validator
 {
@@ -25,9 +25,31 @@ final class ProfileValidator extends Validator
     private bool $forEdit = false;
 
     /**
+     * The form in which a phone number is compared for uniqueness (stored in employees.phone_key):
+     * digits only, international prefix 00 dropped, Bangladeshi 880 turned into the local 0.
+     *   "01711-123456", "+880 1711 123456", "008801711123456"  →  "01711123456"
+     *
+     * The SQL that filled phone_key for existing rows uses the same rule: change both together.
+     */
+    public static function phoneKey(string $phone): string
+    {
+        $digits = (string) preg_replace('/\D+/', '', $phone);
+
+        if (str_starts_with($digits, '00')) {
+            $digits = substr($digits, 2);
+        }
+
+        if (str_starts_with($digits, '880')) {
+            $digits = '0' . substr($digits, 3);
+        }
+
+        return $digits;
+    }
+
+    /**
      * @param array<string, string|list<string>> $input
      * @return array{
-     *     phone: string, secondPhone: string|null, personalEmail: string,
+     *     phone: string, phoneKey: string, secondPhone: string|null, personalEmail: string,
      *     nid: string|null, birthDate: string, address: string
      * }
      */
@@ -97,6 +119,7 @@ final class ProfileValidator extends Validator
 
         return $clean + [
             'phone'         => $phone,
+            'phoneKey'      => self::phoneKey($phone),
             'secondPhone'   => $secondPhone === '' ? null : $secondPhone,
             'personalEmail' => $personalEmail,
             'nid'           => $nid === '' ? null : $nid,
